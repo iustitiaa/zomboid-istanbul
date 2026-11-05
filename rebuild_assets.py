@@ -17,5 +17,5 @@ adm = C.osm_local.extract_admin(pbf, bb, Path("build_city") / "osm" / "admin")["
 area = adm[(adm.admin_level == 6) & adm.name.str.casefold().isin({"kadıköy"})]
 reg = C.SG.build_registry(details, shapely.union_all(area.geometry.values), extra_within=C.LM.centres_utm(C.o))
 print("signs:", len(reg))
-nfr, npg = C.SG.build_assets(reg, out / "signs", extra=C.LM.assets())
+nfr, npg = C.SG.build_assets(reg, out / "signs", extra=C.LM.assets(), placed=C.SG.used_sprites(out / "lots"))
 print("tiles:", nfr, "pages:", npg)

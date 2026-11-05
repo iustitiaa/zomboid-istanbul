@@ -732,7 +732,8 @@ def main(argv=None):
     if meta > 9.0 and not args.skip_compile:
         raise SystemExit("map_meta.bin estimate over 9.0 MB: saves would overflow. Thin more buildings.")
     sign_dir = (args.patch_into or args.out) / "signs"
-    nfr, npg = SG.build_assets(signs_reg, sign_dir, extra=LM.assets())
+    placed = SG.used_sprites(lots, *([args.patch_into / "lots"] if args.patch_into else []))
+    nfr, npg = SG.build_assets(signs_reg, sign_dir, extra=LM.assets(), placed=placed)
     o.log(f"Custom tile assets (signs + landmarks): {nfr:,} tiles on {npg} atlas pages -> {sign_dir}")
     if not args.skip_compile:
         src = str(lots.resolve())

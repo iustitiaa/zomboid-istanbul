@@ -71,26 +71,71 @@ def lines_tiles(within=None):
 _TILES = None
 
 
+def centre_lines():
+    """Track only where it is seen: inside the hand-made district centres (landmarks.CENTRES, a little
+    bigger) and along the whole Moda loop - every track tile is a texture the game keeps in video memory."""
+    from pyproj import Transformer
+    from shapely.geometry import Polygon, box as sbox
+    from shapely.ops import unary_union
+    import osm_to_pz as o
+    import landmarks as LM
+    t = Transformer.from_crs(4326, o.UTM_EPSG, always_xy=True)
+    x0, yt = grid_origin()
+
+    def tiles_poly(lonlat):
+        return Polygon([(x / SCALE - x0, yt - y / SCALE) for x, y in (t.transform(lo, la) for lo, la in lonlat)])
+    keep = [tiles_poly([(lon, lat) for lat, lon in pts]).buffer(25) for pts, *_r in LM.CENTRES.values()]
+    w, s_, e, n = KADIKOY
+    keep.append(tiles_poly([(w, s_), (e, s_), (e, n), (w, n)]))
+    area = unary_union(keep)
+    out = []
+    for l in lines_tiles(AREA):
+        part = l.intersection(area)
+        out += [g for g in getattr(part, "geoms", [part]) if g.geom_type == "LineString" and g.length > 1]
+    return out
+
+
 def rail_tiles():
-    """{(u, v): 64x64 top-down RGBA} - every tile the track crosses, drawn from the real line so diagonal and
-    curved stretches stay continuous across tiles. Sorted keys give the sprite order."""
+    """{(u, v): sprite index} plus a list of distinct 64x64 top-down images: every tile the track crosses.
+    Inside each tile the track is the straight piece between the points where the line enters and leaves a
+    slightly bigger box, snapped to 1/32 tile - so neighbouring tiles join up, and the thousands of tiles along
+    straight stretches share a few hundred images (the game keeps every atlas page in video memory)."""
     global _TILES
     if _TILES is not None:
         return _TILES
     import math
     from PIL import Image, ImageDraw
-    from shapely.geometry import box
-    from shapely.ops import unary_union
-    ls = [l.simplify(0.05) for l in lines_tiles(AREA)]
-    layers = [(unary_union([l.buffer(0.7, cap_style="flat") for l in ls]), (78, 76, 72, 200)),
-              (unary_union([l.offset_curve(d).buffer(0.1, cap_style="flat") for l in ls for d in (-0.42, 0.42)]),
-               (30, 28, 26, 255)),
-              (unary_union([l.offset_curve(d).buffer(0.045, cap_style="flat") for l in ls for d in (-0.42, 0.42)]),
-               (205, 205, 210, 255))]
-    strip = layers[0][0]
-    from shapely.prepared import prep
+    from shapely.geometry import box, LineString
     from shapely.strtree import STRtree
-    cand = set()                                  # only cells along the lines, not the whole bounding box
+    Q = 8.0                                      # crossings snapped to 1/8 tile along each tile edge
+
+    def quantise(l):
+        """The line through the points where it crosses tile edges, each snapped to 1/Q tile along the edge:
+        two tiles sharing an edge share the crossing exactly, and only a few hundred tile pieces exist."""
+        pts = [l.coords[0]]
+        cs = list(l.coords)
+        for (x0, y0), (x1, y1) in zip(cs, cs[1:]):
+            ts = []
+            for k in range(math.floor(min(x0, x1)) + 1, math.ceil(max(x0, x1))):
+                ts.append((k - x0) / (x1 - x0))
+            for k in range(math.floor(min(y0, y1)) + 1, math.ceil(max(y0, y1))):
+                ts.append((k - y0) / (y1 - y0))
+            for t in sorted(ts):
+                x, y = x0 + (x1 - x0) * t, y0 + (y1 - y0) * t
+                if abs(x - round(x)) < 1e-9:
+                    pts.append((round(x), round(y * Q) / Q))
+                else:
+                    pts.append((round(x * Q) / Q, round(y)))
+        pts.append(cs[-1])
+        pts = [(round(x * Q) / Q, round(y * Q) / Q) for x, y in pts]
+        out = [pts[0]]
+        for p_ in pts[1:]:
+            if p_ != out[-1]:
+                out.append(p_)
+        return LineString(out) if len(out) > 1 else None
+    ls = [q for q in (quantise(l.simplify(0.05)) for l in centre_lines()) if q is not None]
+    tree = STRtree(ls)
+    cand = set()
     for l in ls:
         n = int(l.length * 3) + 2
         for i in range(n + 1):
@@ -98,27 +143,50 @@ def rail_tiles():
             for du in (-1, 0, 1):
                 for dv in (-1, 0, 1):
                     cand.add((math.floor(q.x) + du, math.floor(q.y) + dv))
-    tiles = {}
     S, ss = 64, 4
-    parts = [(list(getattr(g, "geoms", [g])), col) for g, col in layers]
-    trees = [(STRtree(gs), gs, col) for gs, col in parts]
+    images, index, where = [], {}, {}
     for (u, v) in sorted(cand):
-        cell = box(u, v, u + 1, v + 1)
-        if True:
-            hit = [trees[0][1][i] for i in trees[0][0].query(cell)]
-            if not any(h.intersects(cell) for h in hit) or sum(h.intersection(cell).area for h in hit) < 0.02:
-                continue
-            im = Image.new("RGBA", (S * ss, S * ss), (0, 0, 0, 0))
-            d = ImageDraw.Draw(im)
-            for tree, gs, col in trees:
-                part = [gs[i].intersection(cell) for i in tree.query(cell)]
-                for pg in [g for pp in part for g in getattr(pp, "geoms", [pp])]:
-                    if pg.geom_type != "Polygon" or pg.is_empty:
-                        continue
-                    d.polygon([((x - u) * S * ss, (y - v) * S * ss) for x, y in pg.exterior.coords], fill=col)
-            tiles[(u, v)] = im.resize((S, S), Image.LANCZOS)
-    _TILES = tiles
-    return tiles
+        big = box(u - 1, v - 1, u + 2, v + 2)
+        segs = []
+        for i in tree.query(big):
+            part = ls[i].intersection(big)
+            for g in getattr(part, "geoms", [part]):
+                if g.geom_type != "LineString" or g.length < 0.01:
+                    continue
+                cs = g.coords
+                for (x0, y0), (x1, y1) in zip(cs, cs[1:]):
+                    a = (round((x0 - u) * Q), round((y0 - v) * Q))
+                    b = (round((x1 - u) * Q), round((y1 - v) * Q))
+                    if a != b:
+                        segs.append(tuple(sorted((a, b))))
+        if not segs:
+            continue
+        key = tuple(sorted(set(segs)))
+        if key not in index:
+            lines = [LineString([(a[0] / Q, a[1] / Q), (b[0] / Q, b[1] / Q)]) for a, b in key]
+            cell = box(0, 0, 1, 1)
+            layers = [([l.buffer(0.7, cap_style="flat") for l in lines], (78, 76, 72, 200)),
+                      ([l.offset_curve(d).buffer(0.1, cap_style="flat") for l in lines for d in (-0.42, 0.42)],
+                       (30, 28, 26, 255)),
+                      ([l.offset_curve(d).buffer(0.045, cap_style="flat") for l in lines for d in (-0.42, 0.42)],
+                       (205, 205, 210, 255))]
+            if sum(g.intersection(cell).area for g in layers[0][0]) < 0.02:
+                index[key] = None
+            else:
+                im = Image.new("RGBA", (S * ss, S * ss), (0, 0, 0, 0))
+                d = ImageDraw.Draw(im)
+                for geoms, col in layers:
+                    for g in geoms:
+                        part = g.intersection(cell)
+                        for pg in getattr(part, "geoms", [part]):
+                            if pg.geom_type == "Polygon" and not pg.is_empty:
+                                d.polygon([(x * S * ss, y * S * ss) for x, y in pg.exterior.coords], fill=col)
+                index[key] = len(images)
+                images.append(im.resize((S, S), Image.LANCZOS))
+        if index[key] is not None:
+            where[(u, v)] = index[key]
+    _TILES = (where, images)
+    return _TILES
 
 
 def ball_spots(step=3.0, side=2.0, clear=1.3):
@@ -145,9 +213,9 @@ def ball_spots(step=3.0, side=2.0, clear=1.3):
 
 
 def sprite_names():
-    """{(u, v): sprite} for rail_tiles()."""
-    keys = sorted(rail_tiles())
-    return {k: f"ist_lm_rail_{i // PER_SET:02d}_{i % PER_SET}" for i, k in enumerate(keys)}
+    """{(u, v): sprite} for every track tile."""
+    where, _ = rail_tiles()
+    return {k: f"ist_lm_rail_{i // PER_SET:02d}_{i % PER_SET}" for k, i in where.items()}
 
 
 if __name__ == "__main__":

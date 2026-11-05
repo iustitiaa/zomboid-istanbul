@@ -336,9 +336,25 @@ def write_geometry(path: Path, sets_geom):
     path.write_text("\n".join(out) + "\n", encoding="utf-8")
 
 
-def build_assets(reg: dict, out_dir: Path, used=None, extra=None):
+SPARSE = ("ist_signs_", "ist_lm_rail_")      # tilesets whose textures are packed only where the map uses them
+
+
+def used_sprites(*lot_dirs):
+    """Custom sprites placed in the compiled map: every *.lotheader.source lists the tiles of its cell."""
+    import re
+    pat = re.compile(r"\b(ist_[A-Za-z0-9_]+)\b")
+    out = set()
+    for d in lot_dirs:
+        for f in Path(d).glob("*.lotheader.source"):
+            out.update(pat.findall(f.read_text(encoding="utf-8", errors="ignore")))
+    return out
+
+
+def build_assets(reg: dict, out_dir: Path, used=None, extra=None, placed=None):
     """Render boards for every registry entry (or only `used` names) and write pack + tiledef.
-    extra: [(tileset_name, [(frame image or None, props)])] - landmark tiles, appended after the signs."""
+    extra: [(tileset_name, [(frame image or None, props)])] - landmark tiles, appended after the signs.
+    placed: sprite names the map uses - sign boards and track tiles outside it get no texture (the tile
+    definitions stay complete), which keeps the atlas, held in video memory by the game, small."""
     out_dir.mkdir(parents=True, exist_ok=True)
     frames = {}
     sets = sign_sets(len(reg)) if reg else []
@@ -354,6 +370,8 @@ def build_assets(reg: dict, out_dir: Path, used=None, extra=None):
             continue
         for i, fr in enumerate(board_tiles(text, tuple(bg), tuple(fg))):
             frames[sprite(slot, "N" if i < 3 else "W", i % 3)] = fr
+    if placed is not None:
+        frames = {k: v for k, v in frames.items() if not k.startswith(SPARSE) or k in placed}
     npages = write_pack(out_dir / f"{PACK_NAME}.pack", frames)
     write_tiledef(out_dir / f"{TILEDEF_NAME}.tiles", sets)
     write_geometry(out_dir / "tileGeometry.txt", geom)

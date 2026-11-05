@@ -354,11 +354,10 @@ def assets():
         out.append((f"ist_lm_obj_{model}", tiles))
     # tram track tiles, drawn from the real line (pz/trams.py)
     import trams
-    rt = trams.rail_tiles()
-    keys = sorted(rt)
-    for si in range(0, len(keys), trams.PER_SET):
+    _, imgs = trams.rail_tiles()
+    for si in range(0, len(imgs), trams.PER_SET):
         out.append((f"ist_lm_rail_{si // trams.PER_SET:02d}",
-                    [(iso_floor(rt[k]), [], [(-0.5, 0.0, -0.5, 0.5, 0.004, 0.5)]) for k in keys[si:si + trams.PER_SET]]))
+                    [(iso_floor(im), [], [(-0.5, 0.0, -0.5, 0.5, 0.004, 0.5)]) for im in imgs[si:si + trams.PER_SET]]))
     # props: the bull (blocks movement like a statue)
     bull = Image.open(HERE / "assets" / "boga.png").convert("RGBA")
     fener = Image.open(HERE / "assets" / "fener.png").convert("RGBA")
