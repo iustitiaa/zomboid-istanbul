@@ -1,0 +1,218 @@
+# ==========================================================================================
+#  Rules.txt - Istanbul_1to1  (WorldEd / TileZed "BMP To TMX" colour rules)
+#
+#  Binds the exact RGB values written by osm_to_pz.py to PZ tiles.
+#    bitmap = 0  -> base_map.png   (ground, layer 0_Floor)
+#    bitmap = 1  -> veg_map.png    (vegetation, layer 0_Vegetation)
+#    condition   -> a veg rule only fires where base_map has this colour
+#
+#  Several of these colours differ from vanilla Rules.txt (e.g. vanilla Dirt is 120 70 20),
+#  so use THIS file for the Istanbul project rather than merging it into the vanilla one.
+#
+#  Tile names follow vanilla B41 tilesets (blends_natural_01, blends_street_01,
+#  floors_exterior_street_01, blends_natural_02, e_*, f_bushes_1). Open TileZed's
+#  Tilesets panel and confirm each index before a full 600-cell conversion - a wrong
+#  index silently produces the wrong ground everywhere.
+#
+#  Inside a `tiles = [ ... ]` list each entry is equally likely; `null` = leave empty.
+#  Add more `null` entries to thin vegetation out.
+# ==========================================================================================
+
+# ------------------------------------------------------------------------------------------
+#  Aliases
+# ------------------------------------------------------------------------------------------
+alias
+{
+    name = grass
+    tiles = [
+        blends_natural_01_16
+        blends_natural_01_21
+        blends_natural_01_22
+        blends_natural_01_23
+    ]
+}
+
+alias
+{
+    name = dirt
+    tiles = [
+        blends_natural_01_64
+        blends_natural_01_69
+        blends_natural_01_70
+        blends_natural_01_71
+    ]
+}
+
+alias
+{
+    name = asphalt
+    tiles = [
+        blends_street_01_80
+        blends_street_01_85
+        blends_street_01_86
+        blends_street_01_87
+    ]
+}
+
+alias
+{
+    name = concrete
+    tiles = [
+        floors_exterior_street_01_16
+        floors_exterior_street_01_17
+        floors_exterior_street_01_18
+    ]
+}
+
+alias
+{
+    name = water
+    tiles = [
+        blends_natural_02_0
+        blends_natural_02_5
+        blends_natural_02_6
+        blends_natural_02_7
+    ]
+}
+
+alias
+{
+    name = tallgrass
+    tiles = [
+        e_newgrass_1_0
+        e_newgrass_1_1
+        e_newgrass_1_2
+        e_newgrass_1_3
+        e_newgrass_1_4
+        e_newgrass_1_5
+    ]
+}
+
+alias
+{
+    name = bushes
+    tiles = [
+        f_bushes_1_0
+        f_bushes_1_1
+        f_bushes_1_2
+        f_bushes_1_3
+        f_bushes_1_4
+        f_bushes_1_5
+    ]
+}
+
+# Broadleaf trees - closest vanilla stand-ins for Istanbul plane trees (cinar), limes and
+# horse chestnuts in Gulhane / Macka / Yildiz parks.
+alias
+{
+    name = urbantrees
+    tiles = [
+        e_americanlinden_1_0
+        e_americanlinden_1_1
+        e_redmaple_1_0
+        e_redmaple_1_1
+        e_riverbirch_1_0
+        e_riverbirch_1_1
+        e_yellowwood_1_0
+        e_yellowwood_1_1
+    ]
+}
+
+# ------------------------------------------------------------------------------------------
+#  Base layer  (bitmap 0 -> base_map.png)
+# ------------------------------------------------------------------------------------------
+rule
+{
+    label = Water (Marmara, Bosphorus, Halic)
+    bitmap = 0
+    color = 0 138 255
+    tiles = water
+    layer = 0_Floor
+}
+
+rule
+{
+    label = Asphalt (roads, D-100, bridges)
+    bitmap = 0
+    color = 100 100 100
+    tiles = asphalt
+    layer = 0_Floor
+}
+
+rule
+{
+    label = Concrete (sidewalks, plazas, piers)
+    bitmap = 0
+    color = 150 150 150
+    tiles = concrete
+    layer = 0_Floor
+}
+
+rule
+{
+    label = Dirt (construction, rail beds)
+    bitmap = 0
+    color = 120 90 60
+    tiles = dirt
+    layer = 0_Floor
+}
+
+rule
+{
+    label = Grass (default ground)
+    bitmap = 0
+    color = 90 160 60
+    tiles = grass
+    layer = 0_Floor
+}
+
+# ------------------------------------------------------------------------------------------
+#  Vegetation layer  (bitmap 1 -> veg_map.png)
+#  osm_to_pz.py only writes veg pixels on top of Grass, hence condition = 90 160 60.
+# ------------------------------------------------------------------------------------------
+rule
+{
+    label = None / open terrain
+    bitmap = 1
+    color = 0 0 0
+    tiles = null
+    layer = 0_Vegetation
+}
+
+rule
+{
+    label = Light grass / bushes
+    bitmap = 1
+    color = 100 255 0
+    tiles = [
+        tallgrass
+        tallgrass
+        tallgrass
+        bushes
+        null
+        null
+        null
+        null
+    ]
+    layer = 0_Vegetation
+    condition = 90 160 60
+}
+
+rule
+{
+    label = Dense urban trees (Gulhane, Macka)
+    bitmap = 1
+    color = 0 150 0
+    tiles = [
+        urbantrees
+        urbantrees
+        urbantrees
+        bushes
+        tallgrass
+        tallgrass
+        null
+        null
+    ]
+    layer = 0_Vegetation
+    condition = 90 160 60
+}

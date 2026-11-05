@@ -1,0 +1,28 @@
+# Generated data: all of it is rebuilt by the pipeline (see README)
+build*/
+osm_cache/
+data/
+*.pbf
+__pycache__/
+*.pyc
+
+# Google Street View / 3B Istanbul screenshots and comparisons: not ours to redistribute
+compare/
+
+# Third-party tools: download them yourself (links in README)
+tools/PZ_Mapping_Tools/
+tools/PZ_Mapping_Tools.zip
+tools/cfr/
+tools/lot_sample/
+
+# Build outputs of the Java bridge
+tools/java/out/
+*.jar
+
+# Logs, coordinate scratch files, local backup notes
+*_log.txt
+*_log*.txt
+*_xy.txt
+city_*.txt
+BENIOKU_YEDEK.md
+.claude/
