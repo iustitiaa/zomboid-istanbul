@@ -44,22 +44,23 @@ def _split(mask, ids, nid, doors, rng, min_area=14):
     if w >= h:
         rows = [y for y in range(y0, y1) if a[y, cut - 1] and b[y, cut]]
         if rows:
-            doors.add((cut, rows[len(rows) // 2], "W"))
+            doors[(cut, rows[len(rows) // 2], "W")] = "room"
     else:
         cols = [x for x in range(x0, x1) if a[cut - 1, x] and b[cut, x]]
         if cols:
-            doors.add((cols[len(cols) // 2], cut, "N"))
+            doors[(cols[len(cols) // 2], cut, "N")] = "room"
     nid = _split(a, ids, nid, doors, rng, min_area)
     return _split(b, ids, nid, doors, rng, min_area)
 
 
 def partition(lab, plans, stairs, shop_rooms, seed=0):
     """-> (part_ground, part_upper, doors): int16 grids of sub-space ids inside buildings (0 = none,
-    1 = stair hall) and a set of interior door edges (x, y, 'W'|'N') in region coordinates."""
+    1 = stair hall) and a dict of interior door edges {(x, y, 'W'|'N'): 'flat' | 'room'} in region coordinates (room doors are
+    open doorways: a door frame without a door object, much lighter for the game)."""
     H, W = lab.shape
     up = np.zeros((H, W), np.int16)
     gr = np.zeros((H, W), np.int16)
-    doors = set()
+    doors = {}
     rng = np.random.default_rng(seed)
     ys_all, xs_all = np.nonzero(lab)
     if not len(xs_all):
@@ -83,7 +84,7 @@ def partition(lab, plans, stairs, shop_rooms, seed=0):
         hall &= m
         ids[hall] = HALL
         rest = m & ~hall
-        bd = set()
+        bd = {}
         long_x = (x1 - x0) >= (y1 - y0)
         nflats = 2 if rest.sum() >= 40 else 1
         if nflats == 2:
@@ -118,11 +119,11 @@ def partition(lab, plans, stairs, shop_rooms, seed=0):
                         else:
                             cand.append((ax, ay, "N"))
             if cand:
-                bd.add(cand[0])
+                bd[cand[0]] = "flat"
         up[y0:y1, x0:x1][m] = ids[m]
         shop = p["rooms"][0] in shop_rooms
         if not shop:
             gr[y0:y1, x0:x1][m] = ids[m]
-        for (dx, dy, e) in bd:
-            doors.add((int(dx + x0), int(dy + y0), e))
+        for (dx, dy, e), kind in bd.items():
+            doors[(int(dx + x0), int(dy + y0), e)] = kind
     return gr, up, doors

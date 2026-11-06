@@ -471,7 +471,15 @@ def write_geometry(path: Path, sets_geom):
         out += ["    tileset", "    {", f"        name = {name},", ""]
         for idx in sorted(tiles):
             out += [f"        tile", "        {", f"            xy = {idx % COLS}x{idx // COLS},", ""]
-            for (x0, y0, z0, x1, y1, z1) in tiles[idx]:
+            for g in tiles[idx]:
+                if g[0] == "cyl":                       # ("cyl", cx, cy, cz, radius, height): upright cylinder
+                    _, cx, cy, cz, r, hh = g
+                    out += ["            cylinder", "            {", f"                translate = {v(cx, cy, cz)},",
+                            "                rotate = 2700000x0x0,", f"                radius1 = {int(round(r * 10000))},",
+                            f"                radius2 = {int(round(r * 10000))},",
+                            f"                height = {int(round(hh * 10000))},", "            }", ""]
+                    continue
+                (x0, y0, z0, x1, y1, z1) = g
                 out += ["            box", "            {", "                translate = 0x0x0,",
                         "                rotate = 0x0x0,", f"                min = {v(x0, y0, z0)},",
                         f"                max = {v(x1, y1, z1)},", "            }", ""]

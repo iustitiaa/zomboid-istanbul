@@ -417,7 +417,7 @@ def render_cell(cx0, cy0, lab, lvl, base, veg, plans, doors, stair_pieces, holes
         wW, wN, ownW, ownN, extW, extN = wall_edges(Lz)
         # interior walls of apartment floors (pz/interiors.py): where the sub-space changes inside a building
         iW = iN = None
-        idoors = set()
+        idoors = {}
         if parts is not None:
             P = (parts[0] if z == 0 else parts[1])[sl]
             idoors = parts[2]
@@ -448,9 +448,9 @@ def render_cell(cx0, cy0, lab, lvl, base, veg, plans, doors, stair_pieces, holes
                 elif extN[gy, gx] and (ax % 3 == 1) and not plans[bid].get("nowin")                         and not (z == 0 and _near_door(doors.get(bid), ax, ay)):
                     kindN = "window"
             if iW is not None and iW[gy, gx]:
-                kindW = "door" if (ax, ay, "W") in idoors else "wall"
+                kindW = {"flat": "door", "room": "doorway"}.get(idoors.get((ax, ay, "W")), "wall")
             if iN is not None and iN[gy, gx]:
-                kindN = "door" if (ax, ay, "N") in idoors else "wall"
+                kindN = {"flat": "door", "room": "doorway"}.get(idoors.get((ax, ay, "N")), "wall")
             if hasW and hasN and kindW == kindN == "wall":
                 E, base_i = _style(plans[int(ownW[gy, gx])], z)[:2]
                 spr.append(f"{E}{base_i + 2}")
@@ -464,6 +464,8 @@ def render_cell(cx0, cy0, lab, lvl, base, veg, plans, doors, stair_pieces, holes
                         spr.append(f"{E}{wb + off}")
                     elif kind == "window":
                         spr += [f"{E}{ww + off}", WINDOW[d]]
+                    elif kind == "doorway":
+                        spr.append(f"{E}{wd + off}")               # open doorway: frame, no door object
                     else:
                         spr += [f"{E}{wd + off}", DOOR[d]]
             if pil[gy, gx]:

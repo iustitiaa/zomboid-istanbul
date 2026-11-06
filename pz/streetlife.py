@@ -97,19 +97,19 @@ def dress(lab, plans, overlay, open_ok, reg, FA, salt, defs=None):
             for z in range(1, p["levels"]):
                 r = _h("t", salt, b, z, along) % 100
                 if along % 3 == 1:                       # window columns
-                    if k == "eski" and along % 6 == 4 and z <= 3:
+                    if k == "eski" and along % 6 == 4 and z <= 2:
                         overlay[(z, ox, oy)].append(f"ist_lm_obj_cumba_{edge}_{CUMBA[h % 4]}_0")
                         n["cumba"] += 1
-                    elif k != "eski" and along % 6 == 1 and p["levels"] >= 3:
+                    elif k != "eski" and along % 12 == 1 and p["levels"] >= 3:
                         overlay[(z, ox, oy)].append(f"ist_lm_obj_balkon_{edge}_0")
                         n["balkon"] += 1
-                        if k == "apartman" and r < 35:
+                        if k == "apartman" and r < 20:
                             overlay[(z, ox, oy)].append(f"ist_lm_obj_tente_{edge}_{TENTE[(h >> 3) % 4]}_0")
                             n["tente"] += 1
-                    elif k == "apartman" and along % 6 == 4 and r < 30:
+                    elif k == "apartman" and along % 12 == 7 and r < 20:
                         overlay[(z, ox, oy)].append(f"ist_lm_obj_tente_{edge}_{TENTE[(h >> 3) % 4]}_0")
                         n["tente"] += 1
-                elif along % 3 == 0 and k != "eski" and r < 12:
+                elif along % 3 == 0 and k != "eski" and r < 6:
                     overlay[(z, ox, oy)].append(f"ist_lm_obj_klima_{edge}_0")
                     n["klima"] += 1
     # rooftops: a water tank / dish on most flat-roofed blocks

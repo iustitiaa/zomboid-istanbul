@@ -50,7 +50,8 @@ import signs as SG  # noqa: E402
 import landmarks as LM
 import facades as FA
 import interiors as IN
-import streetlife as SL  # noqa: E402
+import streetlife as SL
+import shopfit as SF  # noqa: E402
 import urban as UR  # noqa: E402
 
 CELL = L.CELL
@@ -537,6 +538,7 @@ def process_region(job):
         if nf:
             print(f"  region {rx},{ry}: furniture " + ", ".join(f"{k} {v}" for k, v in sorted(nf.items())), flush=True)
     ngoods = SL.goods(lab, plans, doors, lmc.overlay, gnd["walk"] & (lab == 0), L.h32('gd', rx, ry))
+    ngoods["dukkan_esya"] = SF.furnish(lab, plans, doors, stairs, lmc.overlay, _DEFS, L.h32('fit', rx, ry))
     print(f"  region {rx},{ry}: streets " + ", ".join(f"{k} {v}" for k, v in {**ndress, **ngoods}.items() if v), flush=True)
     signs = {}
     named = {b: p["sign"] for b, p in plans.items() if p.get("sign")}

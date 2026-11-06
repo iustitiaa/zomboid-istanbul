@@ -282,7 +282,7 @@ def _balkon_geom(edge):
 
 HAND_GEOM = {"durak_x": _durak_geom("x"), "durak_y": _durak_geom("y"), "kafe": _kafe_geom(),
              "balkon_n": _balkon_geom("n"), "balkon_w": _balkon_geom("w")}
-HAND_GEOM.update({f"top_{k}": [(0.30, 0.30, 0.70, 0.70, 0.0, 0.42)] for k in range(6)})
+HAND_GEOM.update({f"top_{k}": [("cyl", 0.0, 0.21, 0.0, 0.21, 0.42)] for k in range(6)})   # tile-local
 
 
 def _wall_geom(edge, boxes):
@@ -385,7 +385,12 @@ def assets():
         meta = json.loads((slicer.ASSETS / f"{model}.json").read_text())
         nx, ny = meta["nx"], meta["ny"]
         solid = model in SOLID_OBJ or model.startswith("bin_")
-        geo = _hand_geom(model, meta) if model in HAND_GEOM else slicer.height_boxes(model)
+        if model in HAND_GEOM and HAND_GEOM[model] and HAND_GEOM[model][0][0] == "cyl":
+            geo = {tuple(k): list(HAND_GEOM[model]) for k in slicer.keys(model)}      # already tile-local
+        elif model in HAND_GEOM:
+            geo = _hand_geom(model, meta)
+        else:
+            geo = slicer.height_boxes(model, G=10 if model == "boga" else 4)
         tiles = []
         for (k, im), b in zip(fr, bxs):
             boxes = geo.get(tuple(k)) or [tuple(b)]
