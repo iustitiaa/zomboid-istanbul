@@ -48,7 +48,9 @@ import blocks as B  # noqa: E402
 import streets as ST  # noqa: E402
 import signs as SG  # noqa: E402
 import landmarks as LM
-import facades as FA  # noqa: E402
+import facades as FA
+import interiors as IN
+import streetlife as SL  # noqa: E402
 import urban as UR  # noqa: E402
 
 CELL = L.CELL
@@ -500,7 +502,8 @@ def process_region(job):
     base, veg, street, lot_concrete, vec, gnd = raster_region(rc, lay, sea)
     lab, plans = place_buildings(rc, lay, base, veg, street, lot_concrete, rng, max_levels)
     lmc = LM.apply(rc, lay, lab, plans, base, veg, o, L, street)
-    nbalk = FA.balconies(lab, plans, lmc.overlay, (lab == 0) & ~np.all(base == o.WATER, axis=-1))
+    banners, ndress = SL.dress(lab, plans, lmc.overlay, (lab == 0) & ~np.all(base == o.WATER, axis=-1), _SIGNS, FA,
+                               L.h32('sl', rx, ry))
     if lmc.done:
         print(f"  region {rx},{ry}: landmarks {', '.join(lmc.done)}", flush=True)
     if DEBUG_DIR:
@@ -514,6 +517,7 @@ def process_region(job):
     doors = L.choose_doors(lab, base) if plans else {}
     stairs = L.choose_stairs(lab, plans, doors) if plans else {}
     pieces, holes = L.stair_tiles(stairs, plans)
+    parts = IN.partition(lab, plans, stairs, set(L.SHOP_ROOMS) | set(L.SHOP_MAP.values()), L.h32('in', rx, ry))
     blocked = lab > 0
     for (x, y, d) in doors.values():
         blocked[max(0, y - 2):y + 2, max(0, x - 2):x + 2] = True
@@ -532,16 +536,18 @@ def process_region(job):
         nf = UR.furnish(rc, lay, lab, base, veg, gnd, o, L, lmc.overlay, lmc.ground, lmc.quiet, rng, busy)
         if nf:
             print(f"  region {rx},{ry}: furniture " + ", ".join(f"{k} {v}" for k, v in sorted(nf.items())), flush=True)
+    ngoods = SL.goods(lab, plans, doors, lmc.overlay, gnd["walk"] & (lab == 0), L.h32('gd', rx, ry))
+    print(f"  region {rx},{ry}: streets " + ", ".join(f"{k} {v}" for k, v in {**ndress, **ngoods}.items() if v), flush=True)
     signs = {}
     named = {b: p["sign"] for b, p in plans.items() if p.get("sign")}
     if named:
-        signs = SG.place(lab, named, _SIGNS, doors, (lab == 0) & (gnd["walk"] | gnd["road"]))
+        signs = SG.place(lab, named, _SIGNS, doors, (lab == 0) & (gnd["walk"] | gnd["road"]), lmc.overlay, banners)
     hubs_px = [(hx - rcx0 * CELL, hy - rcy0 * CELL) for hx, hy in hubs]
     for cy in range(rch):
         for cx in range(rcw):
             wx, wy = rcx0 + cx + cell_off[0], rcy0 + cy + cell_off[1]
             sq, rooms, bld = L.render_cell(cx, cy, lab, lvl, base, veg, plans, doors, pieces, holes, marks, signs,
-                                              lmc.ground, lmc.overlay)
+                                              lmc.ground, lmc.overlay, parts)
             dens = L.zombie_density(lab[cy * CELL:(cy + 1) * CELL, cx * CELL:(cx + 1) * CELL],
                                     base[cy * CELL:(cy + 1) * CELL, cx * CELL:(cx + 1) * CELL],
                                     hubs_px, cx * CELL, cy * CELL)

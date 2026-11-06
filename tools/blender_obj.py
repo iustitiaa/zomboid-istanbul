@@ -596,6 +596,233 @@ def balkon(edge):
     return 1, 1
 
 
+def boga():
+    """Kadikoy Bogasi (from tools/blender_bull.py): bronze bull on a stone plinth, 2 x 1 tiles."""
+    import bpy as _b
+    bronze = mat('bronze_b', (0.22, 0.12, 0.05), 0.8, 0.5)
+    stone = mat('stone_b', (0.55, 0.53, 0.50), 0.0, 0.8)
+    dark = mat('dark_b', (0.30, 0.29, 0.28), 0.0, 0.8)
+    before = set(o.name for o in sc.objects)
+    # plinth: stepped stone base
+    PH = 0.55
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.06))
+    o = bpy.context.object
+    o.scale = (1.15, 0.62, 0.12)
+    o.data.materials.append(dark)
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 0, 0.12 + (PH - 0.12) / 2))
+    o = bpy.context.object
+    o.scale = (1.0, 0.5, PH - 0.12)
+    o.data.materials.append(stone)
+
+    # bull: primitives fused by a voxel remesh + smoothing; head towards +X, lowered, ready to charge
+    parts = []
+
+    def blob(x, y, z, sx, sy, sz, rot=(0, 0, 0)):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, location=(x, y, z + PH),
+                                             rotation=rot)
+        o = bpy.context.object
+        o.scale = (sx, sy, sz)
+        parts.append(o)
+
+    def limb(p0, p1, r0, r1):
+        """tapered limb between two points (cone + end spheres)"""
+        import mathutils
+        a, b = mathutils.Vector(p0), mathutils.Vector(p1)
+        d = b - a
+        bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=r0, radius2=r1, depth=d.length,
+                                        location=(a + d / 2) + mathutils.Vector((0, 0, PH)))
+        o = bpy.context.object
+        o.rotation_mode = "QUATERNION"
+        o.rotation_quaternion = d.to_track_quat("Z", "Y")
+        parts.append(o)
+        blob(*p0, r0, r0, r0)
+        blob(*p1, r1 * 1.15, r1 * 1.15, r1 * 0.9)
+
+    blob(0.00, 0, 0.62, 0.58, 0.26, 0.27)            # barrel
+    blob(0.20, 0, 0.72, 0.36, 0.27, 0.29)            # shoulder hump
+    blob(0.34, 0, 0.56, 0.22, 0.23, 0.24)            # chest / dewlap
+    blob(-0.34, 0, 0.64, 0.28, 0.25, 0.26)           # hindquarters
+    limb((0.40, 0, 0.66), (0.62, 0, 0.50), 0.17, 0.13)   # neck going down
+    blob(0.70, 0, 0.42, 0.19, 0.14, 0.14, (0, math.radians(35), 0))   # head, lowered
+    blob(0.82, 0, 0.32, 0.08, 0.09, 0.08)            # muzzle
+    for sy in (-1, 1):
+        fwd = sy > 0
+        limb((0.33, 0.12 * sy, 0.48), (0.46 if fwd else 0.30, 0.13 * sy, 0.25), 0.085, 0.06)
+        limb((0.46 if fwd else 0.30, 0.13 * sy, 0.25), (0.50 if fwd else 0.31, 0.13 * sy, 0.03), 0.055, 0.05)
+        limb((-0.38, 0.12 * sy, 0.55), (-0.30 if fwd else -0.36, 0.13 * sy, 0.27), 0.12, 0.06)
+        limb((-0.30 if fwd else -0.36, 0.13 * sy, 0.27), (-0.40 if fwd else -0.44, 0.13 * sy, 0.03), 0.055, 0.05)
+    limb((-0.56, 0, 0.74), (-0.72, 0, 0.88), 0.04, 0.03)        # tail whipping up
+    limb((-0.72, 0, 0.88), (-0.80, 0, 0.70), 0.03, 0.04)
+    bpy.ops.object.select_all(action="DESELECT")
+    for o in parts:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = parts[0]
+    bpy.ops.object.join()
+    ob = bpy.context.object
+    ob.name = "bull"
+    m = ob.modifiers.new("remesh", "REMESH")
+    m.mode = "VOXEL"
+    m.voxel_size = 0.018
+    m2 = ob.modifiers.new("smooth", "LAPLACIANSMOOTH")
+    m2.iterations = 10
+    m2.lambda_factor = 0.8
+    bpy.ops.object.modifier_apply(modifier="remesh")
+    bpy.ops.object.modifier_apply(modifier="smooth")
+    bpy.ops.object.shade_smooth()
+    ob.data.materials.clear()
+    ob.data.materials.append(bronze)
+
+    # horns: bevelled curves sweeping forward and up
+    for sy in (-1, 1):
+        cu = bpy.data.curves.new(f"horn{sy}", "CURVE")
+        cu.dimensions = "3D"
+        cu.bevel_depth = 0.035
+        cu.bevel_resolution = 3
+        sp = cu.splines.new("BEZIER")
+        sp.bezier_points.add(2)
+        pts = [(0.70, 0.10 * sy, 0.53), (0.74, 0.24 * sy, 0.60), (0.88, 0.25 * sy, 0.70)]
+        for bp, p in zip(sp.bezier_points, pts):
+            bp.co = p
+            bp.handle_left_type = bp.handle_right_type = "AUTO"
+        sp.bezier_points[-1].radius = 0.35
+        h = bpy.data.objects.new(f"horn{sy}", cu)
+        h.location = (0, 0, PH)
+        h.data.materials.append(bronze)
+        sc.collection.objects.link(h)
+    for o in sc.objects:
+        if o.name not in before:
+            o.location.x += 1.0
+            o.location.y -= 0.5
+    return 2, 1
+
+
+# ---------------------------------------------------------------- street life v2 (Kadikoy ara sokaklar)
+def _edge(edge):
+    """box builder in wall coordinates: a along the wall, d out from it (edge 'n' = tile's north edge)."""
+    def B(a0, d0, a1, d1, z0, z1, m):
+        return box(a0, d0, a1, d1, z0, z1, m) if edge == "n" else box(d0, a0, d1, a1, z0, z1, m)
+    return B
+
+
+def cumba(edge, colour):
+    """Old Istanbul bay window (cumba): a closed box hanging out of the upper floor, windows on three sides."""
+    M["cwall"] = mat("cwall", colour, 0, 0.7)
+    M["cglass"] = mat("cglass", (0.16, 0.20, 0.24), 0.2, 0.15)
+    M["cframe"] = mat("cframe", (0.93, 0.92, 0.88), 0, 0.5)
+    B = _edge(edge)
+    D = 0.55
+    B(0.02, 0.0, 0.98, D, 0.05, 0.30, "cwall")           # sill band / underside
+    B(0.02, 0.0, 0.98, D, 2.05, 2.30, "cwall")           # cornice
+    B(0.02, 0.0, 0.98, D, 2.30, 2.36, "cframe")
+    B(0.02, D - 0.04, 0.98, D, 0.30, 2.05, "cframe")     # front frame
+    for a0, a1 in ((0.08, 0.46), (0.54, 0.92)):
+        B(a0, D - 0.05, a1, D + 0.005, 0.55, 1.85, "cglass")
+    for a0 in (0.02, 0.94):                               # sides
+        B(a0, 0.0, a0 + 0.04, D, 0.30, 2.05, "cframe")
+        B(a0 - 0.005, 0.10, a0 + 0.045, D - 0.10, 0.60, 1.80, "cglass")
+    B(0.02, 0.0, 0.98, D, 0.0, 0.05, "cwall")
+    return 1, 1
+
+
+def tente(edge, c1, c2):
+    """Striped fabric window awning over an upper-floor window, sloping out from the wall."""
+    import bmesh
+    M["t1"] = mat("t1", c1, 0, 0.8)
+    M["t2"] = mat("t2", c2, 0, 0.8)
+    D, z_top, z_bot = 0.55, 2.05, 1.55
+    n = 8
+    for k in range(n):
+        a0, a1 = 0.08 + 0.84 * k / n, 0.08 + 0.84 * (k + 1) / n
+        if edge == "n":
+            v = [(a0, 0.0, z_top), (a1, 0.0, z_top), (a1, -D, z_bot), (a0, -D, z_bot)]
+        else:
+            v = [(0.0, -a0, z_top), (0.0, -a1, z_top), (D, -a1, z_bot), (D, -a0, z_bot)]
+        me = bpy.data.meshes.new(f"tente{k}")
+        bm = bmesh.new()
+        vs = [bm.verts.new(p) for p in v]
+        bm.faces.new(vs)
+        bm.to_mesh(me)
+        bm.free()
+        o = bpy.data.objects.new(f"tente{k}", me)
+        sc.collection.objects.link(o)
+        o.modifiers.new("s", "SOLIDIFY").thickness = 0.02
+        add(o, "t1" if k % 2 == 0 else "t2")
+    B = _edge(edge)
+    B(0.08, D - 0.02, 0.92, D, z_bot - 0.12, z_bot, "t1")  # valance
+    return 1, 1
+
+
+def klima(edge):
+    """Split AC outdoor unit on a bracket, half way up a storey."""
+    M["kl"] = mat("kl", (0.90, 0.90, 0.88), 0, 0.5)
+    M["klg"] = mat("klg", (0.25, 0.26, 0.27), 0.3, 0.6)
+    B = _edge(edge)
+    B(0.25, 0.02, 0.75, 0.30, 1.10, 1.48, "kl")
+    B(0.32, 0.30, 0.68, 0.305, 1.16, 1.42, "klg")
+    B(0.27, 0.0, 0.30, 0.30, 1.04, 1.10, "klg")
+    B(0.70, 0.0, 0.73, 0.30, 1.04, 1.10, "klg")
+    return 1, 1
+
+
+def depo():
+    """Rooftop water tank on a steel stand (su deposu) with a satellite dish beside it."""
+    M["dep"] = mat("dep", (0.86, 0.86, 0.84), 0, 0.5)
+    M["dst"] = mat("dst", (0.30, 0.30, 0.30), 0.5, 0.5)
+    for x in (0.22, 0.62):
+        for y in (0.30, 0.70):
+            box(x, y, x + 0.04, y + 0.04, 0.0, 0.35, "dst")
+    cyl(0.44, 0.52, 0.35, 0.55, 0.26, 0.26, "dep", 24)
+    cyl(0.44, 0.52, 0.90, 0.04, 0.27, 0.27, "dst", 24)
+    box(0.80, 0.80, 0.83, 0.83, 0.0, 0.55, "dst")
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=12, radius=0.18, location=(0.84, -0.84, 0.60))
+    o = bpy.context.object
+    o.scale = (1.0, 0.35, 1.0)
+    o.rotation_euler = (0, math.radians(-25), math.radians(45))
+    add(o, "dep")
+    return 1, 1
+
+
+def tezgah(along):
+    """Pazar tezgahi: trestle table under a striped canopy, crates of tomatoes, oranges, greens, aubergines."""
+    M["tw"] = mat("tw", (0.55, 0.38, 0.20), 0, 0.7)
+    M["tc1"] = mat("tc1", (0.85, 0.15, 0.12), 0, 0.8)
+    M["tc2"] = mat("tc2", (0.95, 0.95, 0.92), 0, 0.8)
+    prod = [("tom", (0.80, 0.08, 0.06)), ("por", (0.95, 0.50, 0.05)), ("yes", (0.20, 0.55, 0.15)),
+            ("pat", (0.30, 0.10, 0.35)), ("lim", (0.95, 0.85, 0.15)), ("pat2", (0.72, 0.58, 0.35))]
+    for k, c in prod:
+        M[k] = mat(k, c, 0, 0.6)
+    L = 2.0
+
+    def B(a0, b0, a1, b1, z0, z1, m):
+        return box(a0, b0, a1, b1, z0, z1, m) if along == "x" else box(b0, a0, b1, a1, z0, z1, m)
+    B(0.10, 0.20, L - 0.10, 0.80, 0.70, 0.75, "tw")
+    for a in (0.14, L - 0.18):
+        for b in (0.24, 0.72):
+            B(a, b, a + 0.04, b + 0.04, 0.0, 0.70, "tw")
+            B(a, b, a + 0.04, b + 0.04, 0.75, 1.95, "tw")
+    for k in range(8):                                       # striped canopy
+        a0 = 0.05 + (L - 0.10) * k / 8
+        B(a0, 0.10, a0 + (L - 0.10) / 8, 0.90, 1.95, 2.0, "tc1" if k % 2 == 0 else "tc2")
+    for i in range(6):                                       # crates heaped with produce
+        a0 = 0.16 + i * 0.29
+        B(a0, 0.28, a0 + 0.26, 0.72, 0.75, 0.86, "tw")
+        k = prod[i][0]
+        for j in range(5):
+            for jj in range(3):
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=10, ring_count=6, radius=0.045,
+                                                     location=((a0 + 0.05 + j * 0.04) if along == "x" else (0.34 + jj * 0.15),
+                                                               -((0.34 + jj * 0.15) if along == "x" else (a0 + 0.05 + j * 0.04)),
+                                                               0.90))
+                add(bpy.context.object, k)
+    return (2, 1) if along == "x" else (1, 2)
+
+
+CUMBA_COLOURS = {"krem": (0.86, 0.80, 0.66), "kahve": (0.42, 0.30, 0.20), "beyaz": (0.90, 0.89, 0.86),
+                 "yesil": (0.40, 0.50, 0.40)}
+TENTE_COLOURS = {"kirmizi": ((0.72, 0.12, 0.10), (0.94, 0.92, 0.88)), "yesil": ((0.15, 0.42, 0.25), (0.94, 0.92, 0.88)),
+                 "mavi": ((0.15, 0.30, 0.60), (0.94, 0.92, 0.88)), "bej": ((0.78, 0.66, 0.45), (0.92, 0.88, 0.78))}
+
+
 TOPS = [((0.95, 0.45, 0.10), (0.95, 0.85, 0.20)), ((0.15, 0.30, 0.75), (0.95, 0.95, 0.95)),
         ((0.15, 0.60, 0.30), (0.95, 0.80, 0.15)), ((0.95, 0.80, 0.15), (0.85, 0.20, 0.20)),
         ((0.60, 0.30, 0.65), (0.30, 0.75, 0.85)), ((0.85, 0.20, 0.20), (0.20, 0.35, 0.80))]
@@ -640,6 +867,16 @@ MODELS.update({"mosque_dome": mosque_dome, "mosque_dome_big": lambda: mosque_dom
           "beyazit_roof": lambda: imperial(14, 3.0, "EW", 0.9, "grey", corner=True, turrets=False),
           "minaret_3": lambda: minaret(10, (0.45, 0.62, 0.79)), "obelisk": obelisk, "german_fountain": german_fountain})
 MODELS["kafe"] = kafe
+MODELS["boga"] = boga
+for _e in ("n", "w"):
+    MODELS[f"klima_{_e}"] = (lambda e: lambda: klima(e))(_e)
+    for _c, _rgb in CUMBA_COLOURS.items():
+        MODELS[f"cumba_{_e}_{_c}"] = (lambda e, c: lambda: cumba(e, c))(_e, _rgb)
+    for _c, (_a, _b) in TENTE_COLOURS.items():
+        MODELS[f"tente_{_e}_{_c}"] = (lambda e, a, b: lambda: tente(e, a, b))(_e, _a, _b)
+MODELS["depo"] = depo
+MODELS["tezgah_x"] = lambda: tezgah("x")
+MODELS["tezgah_y"] = lambda: tezgah("y")
 MODELS["balkon_n"] = lambda: balkon("n")
 MODELS["balkon_w"] = lambda: balkon("w")
 MODELS.update({f"top_{k}": (lambda k: lambda: top(k))(k) for k in range(6)})

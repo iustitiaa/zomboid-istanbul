@@ -154,6 +154,12 @@ SPECIAL = {
     "ayasofya": ("plaster_arch", (214, 150, 110), (232, 196, 160)),
     "carsi": ("banded", (196, 188, 172), (160, 86, 60)),           # stone with brick courses
     "hisar_tas": ("rubble", (150, 140, 124), (110, 102, 90)),
+    # street life: shop ground floors and other building types of the side streets
+    "vitrin": ("vitrin", (60, 64, 70), (225, 225, 222)),          # glazed shop front, shutter box above
+    "kepenk": ("kepenk", (150, 152, 152), (110, 112, 112)),       # rolled-down steel shutter
+    "kaplama": ("panel", (214, 216, 218), (120, 124, 130)),       # 2000s composite panel cladding
+    "ahsap": ("ahsap", (150, 120, 92), (226, 214, 190)),          # old wooden house, faded paint
+    "ahsap_gri": ("ahsap", (128, 128, 124), (220, 216, 206)),
 }
 FACADES = "ist_lm_facades"
 SPECIAL_NAMES = list(SPECIAL)
@@ -216,6 +222,28 @@ def paint_special(src: Image.Image, slot: int, kind: str, wall, accent) -> Image
             col = wall_a[None] * tone[:, None]
             col[(d[:, 1] - d[:, 0]) < 1.3] = acc_a * 0.8
             rgb[f] = col
+        if kind == "vitrin":
+            glass = f & (h >= 10) & (h < 146) & (u >= 4) & (u < 60)
+            rgb[f] = acc_a                                               # aluminium frame
+            rgb[glass] = wall_a[None] * (1.0 + 0.25 * ((u[glass] + h[glass] * 0.5) % 24 < 3))[:, None]   # glints
+            rgb[f & (h >= 146) & (h < 176)] = (238, 238, 234)            # shutter box / sign band
+            rgb[f & (h >= 146) & (h < 148)] = (150, 150, 146)
+            rgb[f & (h >= 176)] = acc_a * 0.9
+        elif kind == "kepenk":
+            sh = f & (h >= 4) & (h < 150)
+            rgb[sh] = wall_a[None] * (0.88 + 0.12 * ((h[sh] % 6) < 3))[:, None]      # corrugated slats
+            rgb[f & (h >= 150) & (h < 176)] = (226, 226, 222)
+            rgb[f & (h >= 176)] = (196, 190, 180)
+            rgb[f & (h < 4)] = acc_a
+        elif kind == "panel":
+            joint = ((h % 48) < 2) | ((u % 32) < 1.5)
+            rgb[f] = wall_a
+            rgb[f & joint] = acc_a
+        elif kind == "ahsap":
+            board = (h % 7) < 1.2
+            rgb[f] = wall_a[None] * (0.95 + 0.05 * np.sin(h[f] * 0.9))[:, None]
+            rgb[f & board] = wall_a * 0.72
+            rgb[f & ((u < 4) | (u > 60))] = acc_a                         # corner boards
         # pilasters at the tile ends and a deep cornice for the classical buildings
         if kind in ("palace", "neoclassic"):
             rgb[f & ((u < 6) | (u > 58))] = acc_a
@@ -234,6 +262,8 @@ def paint_special(src: Image.Image, slot: int, kind: str, wall, accent) -> Image
                 ys = np.nonzero(hole[:, x])[0]
                 t, b = ys.min(), ys.max()
                 r = max(0.0, 1 - ((x - cx) / (hw + 0.5)) ** 2)
+                if kind in ("vitrin", "kepenk"):
+                    continue
                 if kind in ("ashlar_arch", "banded_arch", "plaster_arch", "neoclassic", "rusticated"):
                     ah = int(round(hw * 0.95 * np.sqrt(r)))
                     for y in range(max(0, t - ah), t):
@@ -250,6 +280,11 @@ def paint_special(src: Image.Image, slot: int, kind: str, wall, accent) -> Image
                     for y in range(max(0, t - 6 - ph), max(0, t - 5)):
                         if a[y, x]:
                             rgb[y, x] = acc_a * 0.97
+                if kind == "ahsap":                                    # window frame boards
+                    for y in list(range(max(0, t - 4), t)) + list(range(b + 1, min(a.shape[0], b + 4))):
+                        if a[y, x]:
+                            rgb[y, x] = acc_a
+                    continue
                 for y in range(b + 1, min(a.shape[0], b + 4)):         # sill
                     if a[y, x]:
                         rgb[y, x] = acc_a

@@ -349,7 +349,7 @@ def rects_of(mask):
 
 
 def render_cell(cx0, cy0, lab, lvl, base, veg, plans, doors, stair_pieces, holes, marks=None, signs=None,
-                ground_over=None, overlay=None):
+                ground_over=None, overlay=None, parts=None):
     """Return (squares {(z,x,y): [sprites]}, rooms [(name, z, rects)], buildings {bid: [room idx]})."""
     x0, y0 = cx0 * CELL, cy0 * CELL
     H, W = lab.shape
@@ -389,7 +389,7 @@ def render_cell(cx0, cy0, lab, lvl, base, veg, plans, doors, stair_pieces, holes
         import streets as ST
         mk = marks[y0:y0 + CELL, x0:x0 + CELL]
         for y, x in zip(*np.nonzero((mk > 0) & (bl == 0))):
-            squares[(0, int(x), int(y))].extend(ST.sprites_for(int(mk[y, x]), int(pick[y, x])))
+            squares[(0, int(x), int(y))].extend(ST.sprites_for(int(mk[y, x]), int(pick[y, x]), int(x + y)))
 
     # ---- buildings, level by level ----
     maxz = int(LV.max()) if LV.size else 0
@@ -415,6 +415,16 @@ def render_cell(cx0, cy0, lab, lvl, base, veg, plans, doors, stair_pieces, holes
         if not (Lz > 0).any():
             continue
         wW, wN, ownW, ownN, extW, extN = wall_edges(Lz)
+        # interior walls of apartment floors (pz/interiors.py): where the sub-space changes inside a building
+        iW = iN = None
+        idoors = set()
+        if parts is not None:
+            P = (parts[0] if z == 0 else parts[1])[sl]
+            idoors = parts[2]
+            Lp = np.where(Lz > 0, Lz.astype(np.int64) * 256 + P, 0)
+            pW, pN = wall_edges(Lp)[:2]
+            iW, iN = pW & ~wW, pN & ~wN
+            wW, wN = wW | iW, wN | iN
         # pillar on SE corners: tile has no W/N wall, but north tile has W wall and west tile has N wall
         pil = np.zeros_like(wW)
         pil[1:, 1:] = ~wW[1:, 1:] & ~wN[1:, 1:] & wW[:-1, 1:] & wN[1:, :-1]
@@ -437,6 +447,10 @@ def render_cell(cx0, cy0, lab, lvl, base, veg, plans, doors, stair_pieces, holes
                     kindN = "door"
                 elif extN[gy, gx] and (ax % 3 == 1) and not plans[bid].get("nowin")                         and not (z == 0 and _near_door(doors.get(bid), ax, ay)):
                     kindN = "window"
+            if iW is not None and iW[gy, gx]:
+                kindW = "door" if (ax, ay, "W") in idoors else "wall"
+            if iN is not None and iN[gy, gx]:
+                kindN = "door" if (ax, ay, "N") in idoors else "wall"
             if hasW and hasN and kindW == kindN == "wall":
                 E, base_i = _style(plans[int(ownW[gy, gx])], z)[:2]
                 spr.append(f"{E}{base_i + 2}")

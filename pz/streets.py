@@ -176,12 +176,15 @@ def furniture(road, walk, blocked, rng, grass=None):
     return out
 
 
-def sprites_for(flags: int, pick: int):
-    """Overlay sprites (in draw order) for one tile's flags."""
+CURB_TR = {CURB_S: ("ist_lm_curb_0", "ist_lm_curb_1"), CURB_E: ("ist_lm_curb_2", "ist_lm_curb_3")}
+
+
+def sprites_for(flags: int, pick: int, parity: int = 0):
+    """Overlay sprites (in draw order) for one tile's flags. Curbs: Istanbul yellow / white, alternating."""
     s = []
     for bit in (LINE_N, LINE_W, CURB_S, CURB_E):
         if flags & bit:
-            s.append(SPRITES[bit])
+            s.append(CURB_TR[bit][parity & 1] if bit in CURB_TR else SPRITES[bit])
     if flags & TREE:
         s.append(STREET_TREES[pick % len(STREET_TREES)])
     for bit in (LAMP_A, LAMP_B, BIN, LIGHT_GLOBE, BENCH_A, BENCH_B):

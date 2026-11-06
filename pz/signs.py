@@ -27,7 +27,8 @@ PACK_NAME = "IstanbulSigns"
 TILEDEF_NAME = "istanbul_signs"
 TILEDEF_NUMBER = 7311          # mod tiledef file number; Real USA uses 6471-6473
 SET_PREFIX = "ist_signs_"
-SLOTS_PER_SET = 85             # 85 * 6 = 510 tiles <= 512 per tileset (IsoWorld.LoadTileDefinitions)
+SLOTS_PER_SET = 64             # 64 * 8 = 512 tiles per tileset (IsoWorld.LoadTileDefinitions)
+PER_SLOT = 8                   # 0-2 board on N edge, 3-5 board on W edge, 6 blade on a south front, 7 east
 COLS = 8
 LEN = 3                        # board length in tiles
 
@@ -100,12 +101,38 @@ def display_text(name: str, shop=None, amenity=None) -> str:
 
 
 # ---------------------------------------------------------------- registry
-def sprite(slot: int, edge: str, k: int) -> str:
-    base = 6 * (slot % SLOTS_PER_SET) + (0 if edge == "N" else 3)
+def sprite(slot: int, edge: str, k: int = 0) -> str:
+    """edge N / W: fascia board tile k (0..2); BS / BE: the blade sign sticking out of a south / east front."""
+    off = {"N": 0, "W": 3, "BS": 6, "BE": 7}[edge]
+    base = PER_SLOT * (slot % SLOTS_PER_SET) + off
     return f"{SET_PREFIX}{slot // SLOTS_PER_SET + 1:03d}_{base + k}"
 
 
+STYLES = ("flat", "lightbox", "framed", "twoline")
+
+
+def _style_of(name):
+    return STYLES[_h("st" + name) % len(STYLES)]
+
+
+def _look(nm, sh, am):
+    """(text, bg, fg, style, icon) of a real shop: chains under their parody name and our own logo."""
+    import icons as IC
+    par = IC.parody(nm)
+    if par:
+        txt, bg, fg, icon = par
+        return txt, bg, fg, "lightbox", icon
+    bg, fg = colours(nm, sh, am)
+    return display_text(nm, sh, am), bg, fg, _style_of(nm), IC.trade_icon(sh, am)
+
+
+BANNER_ICON = {"KUYUMCU": "yuzuk", "ECZANE": "eczane", "OPTİK": "gozluk", "KUAFÖR": "makas", "DİŞ KLİNİĞİ": "dis",
+               "EMLAK": "ev", "SAAT TAMİRİ": "yuzuk", "İŞİTME CİHAZLARI": "dalga", "TERZİ": "makas",
+               "FOTOĞRAFÇI": "yildiz"}
+
+
 def build_registry(details, within=None, extra_within=None):
+    import icons as IC
     """details: GeoDataFrame with name/shop/amenity. within: optional shapely geometry (same CRS).
     Returns {name: (slot, text, bg, fg)} - slots sorted by name so they are stable."""
     d = details[details["name"].notna() & (details["kind"] != "tree") & (details["amenity"] != "bench")]
@@ -119,11 +146,11 @@ def build_registry(details, within=None, extra_within=None):
     reg = {}
     for slot, nm in enumerate(sorted(first)):
         sh, am = first[nm]
-        bg, fg = colours(nm, sh, am)
-        reg[nm] = (slot, display_text(nm, sh, am), bg, fg)
+        txt, bg, fg, st, ic = _look(nm, sh, am)
+        reg[nm] = (slot, txt, bg, fg, st, "shop", ic)
     # generic Turkish shop-type boards for street fronts without an OSM name (appended: stable slots)
-    for k, (txt, bg, fg) in enumerate(GENERIC.values()):
-        reg[f"~{txt}"] = (len(first) + k, txt, bg, fg)
+    for k, (key, (txt, bg, fg)) in enumerate(GENERIC.items()):
+        reg[f"~{txt}"] = (len(first) + k, txt, bg, fg, "lightbox", "shop", IC.trade_icon(key))
     # names from the other hand-made district centres, appended after: earlier slots never move
     if extra_within is not None:
         e = details[details["name"].notna() & (details["kind"] != "tree") & (details["amenity"] != "bench")]
@@ -136,9 +163,35 @@ def build_registry(details, within=None, extra_within=None):
         base = len(reg)
         for k, nm in enumerate(sorted(more)):
             sh, am = more[nm]
-            bg, fg = colours(nm, sh, am)
-            reg[nm] = (base + k, display_text(nm, sh, am), bg, fg)
+            txt, bg, fg, st, ic = _look(nm, sh, am)
+            reg[nm] = (base + k, txt, bg, fg, st, "shop", ic)
+    # made-up neighbourhood shop names for fronts without an OSM name ("Yildiz Kuyumculuk", "Moda Optik" ...)
+    base = len(reg)
+    for room, word in POOL_WORDS.items():
+        bg0, fg0 = GENERIC[room][1], GENERIC[room][2]
+        for i, pre in enumerate(POOL_PREFIX):
+            nm = f"{pre} {word}"
+            if nm in reg:
+                continue
+            bg, fg = (bg0, fg0) if i % 3 == 0 else PALETTE[_h(nm) % len(PALETTE)]
+            reg[nm] = (base, nm, bg, fg, _style_of(nm), "shop", IC.trade_icon(room))
+            base += 1
+    # storey-high banners on the first floor (Kadikoy: KUYUMCU, ISITME CIHAZLARI, DIS KLINIGI ...)
+    for txt in BANNERS:
+        reg[f"^{txt}"] = (base, txt, (245, 245, 240), (190, 20, 30), "framed", "banner", BANNER_ICON.get(txt))
+        base += 1
     return reg
+
+
+POOL_PREFIX = ["Yıldız", "Doğan", "Kardeşler", "Moda", "Lale", "Güneş", "Altın", "Deniz", "Saray", "Ece",
+               "Can", "Umut"]
+POOL_WORDS = {"pharmacy": "Eczanesi", "jewelrystore": "Kuyumculuk", "grocery": "Market", "conveniencestore": "Tekel",
+              "bakery": "Fırını", "cafe": "Kafe", "restaurantdining": "Kebap", "clothingstore": "Giyim",
+              "shoestore": "Ayakkabı", "electronicstore": "Elektronik", "butcher": "Et Market", "generalstore": "Büfe",
+              "emlak": "Emlak", "berber": "Kuaför", "optik": "Optik", "pastane": "Pastanesi", "doner": "Döner",
+              "kirtasiye": "Kırtasiye"}
+BANNERS = ["KUYUMCU", "İŞİTME CİHAZLARI", "DİŞ KLİNİĞİ", "DİL KURSU", "AVUKATLIK", "ECZANE", "OPTİK",
+           "TERZİ", "KUAFÖR", "SİGORTA", "EMLAK", "DERSHANE", "FOTOĞRAFÇI", "ÇANTA", "SAAT TAMİRİ"]
 
 
 # room -> generic board (text, background, text colour), like the ground floors on Bahariye
@@ -173,31 +226,114 @@ def _font(size):
     return ImageFont.load_default()
 
 
-def _flat(text, bg, fg, w, h, ss=3):
-    """Upright board texture (supersampled), w x h px after downscale."""
+def _flat(text, bg, fg, w, h, ss=3, style="flat", icon=None, icon_top=False):
+    """Upright board texture (supersampled), w x h px after downscale. Styles: flat board, lightbox (white
+    rim, bright face), framed (dark metal frame), twoline (name over a smaller second line). icon: our own
+    pictogram / parody logo (pz/icons.py) in a disc at the left end (or on top for tall blade boards)."""
+    import icons as IC
+    import brands as BR
+    if not icon_top:
+        b = BR.render(text, w, h, ss)                    # parody chains: their own font, layout and logo
+        if b is not None:
+            return b
+    fonts = BR.TRADE_FONTS.get(icon) if icon else None
+    fname = fonts[_h(text) % len(fonts)] if fonts else None
+
+    def _ff(size):
+        return BR.font(fname, size) if fname else _font(size)
     W, H = w * ss, h * ss
     im = Image.new("RGBA", (W, H), bg + (255,))
     d = ImageDraw.Draw(im)
     edge = tuple(max(0, c - 45) for c in bg) + (255,)
-    d.rectangle([0, 0, W - 1, H - 1], outline=edge, width=2 * ss)
+    if style == "lightbox":
+        d.rectangle([0, 0, W - 1, H - 1], outline=(250, 250, 248, 255), width=3 * ss)
+        hi = tuple(min(255, c + 25) for c in bg) + (255,)
+        d.rectangle([3 * ss, 3 * ss, W - 3 * ss, H // 3], fill=hi)
+    elif style == "framed":
+        d.rectangle([0, 0, W - 1, H - 1], outline=(45, 45, 48, 255), width=3 * ss)
+    else:
+        d.rectangle([0, 0, W - 1, H - 1], outline=edge, width=2 * ss)
+    x0, y0t, x1, y1t = 0, 0, W, H                       # text area
+    if icon:
+        disc = tuple(min(255, int(c * 0.25 + 255 * 0.75)) for c in bg) if sum(bg) < 380 else \
+            tuple(max(0, int(c * 0.85)) for c in bg)
+        def lum(c):
+            return 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+        ink = max((fg, bg), key=lambda c: abs(lum(c) - lum(disc)))          # the colour that stands out
+        if icon_top:
+            s_ = int(W * 0.78)
+            IC.draw(d, icon, ((W - s_) / 2, 3 * ss, (W + s_) / 2, 3 * ss + s_), fg, disc, ink)
+            y0t = 3 * ss + s_
+        else:
+            m = 3 * ss
+            IC.draw(d, icon, (m, m, H - m, H - m), fg, disc, ink)
+            x0 = H - m
+    Wt, Ht = x1 - x0, y1t - y0t
+    if style == "twoline" and " " in text and not icon_top:
+        a, b = text.split(" ", 1)
+        for (t, ya, yb, sz) in ((a, 0.06, 0.62, 0.50), (b, 0.60, 0.96, 0.30)):
+            size = int(H * sz)
+            while size > 6:
+                f = _ff(size)
+                bb = d.textbbox((0, 0), t, font=f)
+                if bb[2] - bb[0] <= Wt - 10 * ss and bb[3] - bb[1] <= (yb - ya) * H:
+                    break
+                size -= ss
+            bb = d.textbbox((0, 0), t, font=f)
+            d.text((x0 + (Wt - (bb[2] - bb[0])) / 2 - bb[0], ya * H + ((yb - ya) * H - (bb[3] - bb[1])) / 2 - bb[1]),
+                   t, font=f, fill=fg + (255,))
+        return im.resize((w, h), Image.LANCZOS)
     pad = 5 * ss
-    size = int(H * 0.62)
+    size = int(Ht * 0.62)
     while size > 8:
-        f = _font(size)
+        f = _ff(size)
         bb = d.textbbox((0, 0), text, font=f)
-        if bb[2] - bb[0] <= W - 2 * pad and bb[3] - bb[1] <= H - 2 * pad:
+        if bb[2] - bb[0] <= Wt - 2 * pad and bb[3] - bb[1] <= Ht - 2 * pad:
             break
         size -= ss
     bb = d.textbbox((0, 0), text, font=f)
-    d.text(((W - (bb[2] - bb[0])) / 2 - bb[0], (H - (bb[3] - bb[1])) / 2 - bb[1]), text, font=f, fill=fg + (255,))
+    d.text((x0 + (Wt - (bb[2] - bb[0])) / 2 - bb[0], y0t + (Ht - (bb[3] - bb[1])) / 2 - bb[1]), text, font=f,
+           fill=fg + (255,))
     return im.resize((w, h), Image.LANCZOS)
 
 
-def board_tiles(text, bg, fg, LEN=LEN, BOARD_LO=BOARD_LO, BOARD_HI=BOARD_HI):
+def _frame_xy(x, y, z):
+    """Tile-local 3D point (x east, y up in storey units, z south) -> 128x256 frame pixel (Viewpoint's mapping)."""
+    return 64 * (x - z + 1), 2 * (112 + 16 * (x + z) - 39.191833 * y)
+
+
+def _quad(flat: Image.Image, tl, tr, bl):
+    """Map an upright image onto a 3D rectangle (top-left, top-right, bottom-left corners) of a 128x256 frame."""
+    w, h = flat.size
+    (X0, Y0), (X1, Y1), (X2, Y2) = _frame_xy(*tl), _frame_xy(*tr), _frame_xy(*bl)
+    # output (X, Y) = O + u * (P1 - O) / w + v * (P2 - O) / h  ->  invert for PIL (output -> input)
+    ax, ay = (X1 - X0) / w, (Y1 - Y0) / w
+    bx, by = (X2 - X0) / h, (Y2 - Y0) / h
+    det = ax * by - ay * bx
+    ia, ib, ic, id_ = by / det, -bx / det, -ay / det, ax / det
+    coeffs = (ia, ib, -(ia * X0 + ib * Y0), ic, id_, -(ic * X0 + id_ * Y0))
+    return flat.transform((128, 256), Image.AFFINE, coeffs, Image.BICUBIC)
+
+
+BLADE_Y = (1.25, 2.05)           # blade sign height (storey units, a storey is 2.4495)
+
+
+def blade_tiles(text, bg, fg, style, icon=None):
+    """Small double-sided board sticking straight out of the front: (south-front frame, east-front frame)."""
+    short = (text.split(" ")[-1] if " " in text else text).upper()
+    flat = _flat(short, bg, fg, 64, 80, style="lightbox" if style in ("flat", "twoline") else style,
+                 icon=icon, icon_top=bool(icon))
+    lo, hi = BLADE_Y
+    s_ = _quad(flat, (0.0, hi, -0.02), (0.0, hi, -0.50), (0.0, lo, -0.02))      # plane x = 0, out of a N wall
+    e_ = _quad(flat, (-0.50, hi, 0.0), (-0.02, hi, 0.0), (-0.50, lo, 0.0))      # plane z = 0, out of a W wall
+    return s_, e_
+
+
+def board_tiles(text, bg, fg, LEN=LEN, BOARD_LO=BOARD_LO, BOARD_HI=BOARD_HI, style="flat", icon=None):
     """2*LEN 128x256 frames: [N-edge tiles 0..2] + [W-edge tiles 0..2] (tile 0 = lowest x / highest y)."""
     run = 64 * LEN                         # horizontal screen run of the board
     bh = BOARD_HI - BOARD_LO
-    flat = _flat(text, bg, fg, run, bh)
+    flat = _flat(text, bg, fg, run, bh, style=style, icon=icon)
     out = []
     for edge in ("N", "W"):
         # global strip: tile k's sprite origin at (64k, +-32k); floor line of N edge: y = 192 + (x-64)/2
@@ -274,16 +410,24 @@ def write_pack(path: Path, frames: dict, page=2048):
 
 
 TILE_PROPS = {
-    "N": [("CustomName", "Sign"), ("Facing", "S"), ("attachedN", "")],
-    "W": [("CustomName", "Sign"), ("Facing", "E"), ("attachedW", "")],
+    # no attachedN / attachedW: the game would merge the board into the wall object and Viewpoint would then
+    # stretch it flat over the wall face (stepped boards); as its own object it uses GEOM_SIGN
+    "N": [("CustomName", "Sign"), ("Facing", "S")],
+    "W": [("CustomName", "Sign"), ("Facing", "E")],
 }
+
+
+def _kind(i):
+    j = i % PER_SLOT
+    return "N" if j < 3 else ("W" if j < 6 else ("BS" if j == 6 else "BE"))
 
 
 def sign_sets(n_slots: int):
     out = []
     for t in range(max(1, -(-n_slots // SLOTS_PER_SET))):
-        ntiles = 6 * min(SLOTS_PER_SET, n_slots - t * SLOTS_PER_SET) if n_slots else 6
-        out.append((f"{SET_PREFIX}{t + 1:03d}", [TILE_PROPS["N" if (i % 6) < 3 else "W"] for i in range(ntiles)]))
+        ntiles = PER_SLOT * min(SLOTS_PER_SET, n_slots - t * SLOTS_PER_SET) if n_slots else PER_SLOT
+        out.append((f"{SET_PREFIX}{t + 1:03d}",
+                    [TILE_PROPS["N" if _kind(i) in ("N", "BE") else "W"] for i in range(ntiles)]))
     return out
 
 
@@ -310,6 +454,8 @@ def write_tiledef(path: Path, sets):
 
 
 STOREY_U = 2.4495            # one game level in tile-geometry units (tiles)
+GEOM_BLADE = {"BS": [(-0.03, BLADE_Y[0], -0.5, 0.03, BLADE_Y[1], -0.06)],
+              "BE": [(-0.5, BLADE_Y[0], -0.03, -0.06, BLADE_Y[1], 0.03)]}
 GEOM_SIGN = {"N": [(-0.5, 0.0, -0.5, 0.5, STOREY_U, -0.46)], "W": [(-0.5, 0.0, -0.5, -0.46, STOREY_U, 0.5)]}
 
 
@@ -358,18 +504,28 @@ def build_assets(reg: dict, out_dir: Path, used=None, extra=None, placed=None):
     out_dir.mkdir(parents=True, exist_ok=True)
     frames = {}
     sets = sign_sets(len(reg)) if reg else []
-    geom = [(name, {i: GEOM_SIGN["N" if (i % 6) < 3 else "W"] for i in range(len(t))}) for name, t in sets]
+    geom = [(name, {i: (GEOM_SIGN[_kind(i)] if _kind(i) in ("N", "W") else GEOM_BLADE[_kind(i)])
+                    for i in range(len(t))}) for name, t in sets]
     for name, tiles in extra or []:
         sets.append((name, [t[1] for t in tiles]))
         geom.append((name, {i: t[2] for i, t in enumerate(tiles) if len(t) > 2 and t[2]}))
         for i, t in enumerate(tiles):
             if t[0] is not None:
                 frames[f"{name}_{i}"] = t[0]
-    for nm, (slot, text, bg, fg) in reg.items():
+    for nm, (slot, text, bg, fg, style, kind, icon) in reg.items():
         if used is not None and nm not in used:
             continue
-        for i, fr in enumerate(board_tiles(text, tuple(bg), tuple(fg))):
+        names = [sprite(slot, e, k) for e in ("N", "W") for k in range(3)] + [sprite(slot, "BS"), sprite(slot, "BE")]
+        if placed is not None and not any(n in placed for n in names):
+            continue                                       # never placed: skip the drawing work too
+        lo, hi = (12, 178) if kind == "banner" else (BOARD_LO, BOARD_HI)
+        for i, fr in enumerate(board_tiles(text, tuple(bg), tuple(fg), BOARD_LO=lo, BOARD_HI=hi, style=style,
+                                           icon=icon)):
             frames[sprite(slot, "N" if i < 3 else "W", i % 3)] = fr
+        if kind == "shop":
+            bs, be = blade_tiles(text, tuple(bg), tuple(fg), style, icon)
+            frames[sprite(slot, "BS")] = bs
+            frames[sprite(slot, "BE")] = be
     if placed is not None:
         frames = {k: v for k, v in frames.items() if not k.startswith(SPARSE) or k in placed}
     npages = write_pack(out_dir / f"{PACK_NAME}.pack", frames)
@@ -379,10 +535,12 @@ def build_assets(reg: dict, out_dir: Path, used=None, extra=None, placed=None):
 
 
 # ---------------------------------------------------------------- placement
-def place(lab, lots_names, reg, doors, outside_ok):
-    """Pick a visible 3-tile front for every lot with a registered name.
-    lots_names {lid: name}; doors {bid: (x, y, d)}; outside_ok: bool grid of tiles a sign may hang in
-    (sidewalk / road / plaza, no building). Returns {(x, y): [sprite...]} in region pixel coords."""
+def place(lab, lots_names, reg, doors, outside_ok, overlay=None, banners=None, max_boards=2):
+    """Boards on the visible fronts of every lot with a registered name (Kadikoy: every shop shouts).
+    lots_names {lid: name}; doors {bid: (x, y, d)}; outside_ok: bool grid of tiles a sign may hang in.
+    Up to `max_boards` fascia boards per lot (the door front first, then the longest other fronts), a blade
+    sign sticking out next to the first board, and - for lots in `banners` {lid: banner name} - a storey-high
+    banner on the first floor above it (into `overlay` at z=1). Returns {(x, y): [sprite...]} at z=0."""
     import numpy as np
     H, W = lab.shape
     out = {}
@@ -394,13 +552,11 @@ def place(lab, lots_names, reg, doors, outside_ok):
         if not len(xs):
             continue
         runs = []
-        # south front: building tile (x, y), sign tile (x, y+1) N edge; run along x
-        ymax = ys.max()
-        for yy in range(ys.min(), ymax + 1):
+        for yy in range(ys.min(), ys.max() + 1):           # south fronts: sign tile (x, y+1), N edge
             row = [x for x in range(xs.min(), xs.max() + 1)
                    if lab[yy, x] == lid and yy + 1 < H and lab[yy + 1, x] == 0 and outside_ok[yy + 1, x]]
             runs += [("N", yy + 1, r) for r in _runs(row)]
-        for xx in range(xs.min(), xs.max() + 1):
+        for xx in range(xs.min(), xs.max() + 1):           # east fronts: sign tile (x+1, y), W edge
             col = [y for y in range(ys.min(), ys.max() + 1)
                    if lab[y, xx] == lid and xx + 1 < W and lab[y, xx + 1] == 0 and outside_ok[y, xx + 1]]
             runs += [("W", xx + 1, r) for r in _runs(col)]
@@ -409,27 +565,33 @@ def place(lab, lots_names, reg, doors, outside_ok):
             continue
         d = doors.get(lid)
 
-        def score(r):
+        def has_door(r):
             edge, fixed, cells = r
-            s = len(cells)
-            if d is not None:
-                dx, dy, dd = d
-                if edge == "N" and dd == "N" and dy == fixed and dx in cells:
-                    s += 1000
-                if edge == "W" and dd == "W" and dx == fixed and dy in cells:
-                    s += 1000
-            return s
-        edge, fixed, cells = max(runs, key=score)
-        mid = len(cells) // 2
-        if d is not None and score((edge, fixed, cells)) >= 1000:
-            mid = cells.index(d[0] if edge == "N" else d[1])
-        i0 = min(max(0, mid - LEN // 2), len(cells) - LEN)
-        seg = cells[i0:i0 + LEN]
-        for k in range(LEN):
-            if edge == "N":            # tile 0 = lowest x
-                out.setdefault((seg[k], fixed), []).append(sprite(slot, "N", k))
-            else:                      # tile 0 = highest y
-                out.setdefault((fixed, seg[LEN - 1 - k]), []).append(sprite(slot, "W", k))
+            return d is not None and d[2] == edge and (d[1] if edge == "N" else d[0]) == fixed and \
+                (d[0] if edge == "N" else d[1]) in cells
+        runs.sort(key=lambda r: (not has_door(r), -len(r[2])))
+        for bi, (edge, fixed, cells) in enumerate(runs[:max_boards]):
+            mid = cells.index(d[0] if edge == "N" else d[1]) if has_door((edge, fixed, cells)) else len(cells) // 2
+            i0 = min(max(0, mid - LEN // 2), len(cells) - LEN)
+            seg = cells[i0:i0 + LEN]
+            for k in range(LEN):
+                if edge == "N":        # tile 0 = lowest x
+                    out.setdefault((seg[k], fixed), []).append(sprite(slot, "N", k))
+                else:                  # tile 0 = highest y
+                    out.setdefault((fixed, seg[LEN - 1 - k]), []).append(sprite(slot, "W", k))
+            if bi == 0:
+                # blade sign one tile beyond the board (or at its far end), sticking out into the street
+                rest = [c for c in cells if c not in seg]
+                bc = rest[0] if rest else seg[-1]
+                key = (bc, fixed) if edge == "N" else (fixed, bc)
+                out.setdefault(key, []).append(sprite(slot, "BS" if edge == "N" else "BE"))
+                if banners and lid in banners and overlay is not None and banners[lid] in reg:
+                    bslot = reg[banners[lid]][0]
+                    for k in range(LEN):
+                        if edge == "N":
+                            overlay[(1, seg[k], fixed)].append(sprite(bslot, "N", k))
+                        else:
+                            overlay[(1, fixed, seg[LEN - 1 - k])].append(sprite(bslot, "W", k))
     return out
 
 

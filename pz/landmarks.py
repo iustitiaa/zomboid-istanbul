@@ -48,8 +48,8 @@ WALL_COLOURS = {                 # name: rgb multiplier on a grey plaster wall
 OBJ_MODELS = ["minaret", "minaret_tall", "mosque_dome", "mosque_dome_big", "palace_dome", "clock_tower",
               "cone_roof", "barbaros", "eagle", "ayasofya_roof", "sultanahmet_roof", "suleymaniye_roof",
               "yenicami_roof", "beyazit_roof", "minaret_3", "obelisk", "german_fountain",
-              "durak_x", "durak_y", "taksi", "ibb_bin", "cesme", "simit", "kedi_evi", "trafik"] +              [f"{a}_{d}" for d in ("kadikoy", "besiktas", "fatih", "beyoglu", "uskudar", "sariyer") for a in ("bench_x", "bench_y", "bin")] +              ["galata", "cumhuriyet", "tram_x", "tram_y", "kiz_kulesi", "camlica_roof", "hisar_big", "hisar_small"] + [f"top_{k}" for k in range(6)] + ["kafe", "balkon_n", "balkon_w"]
-SOLID_OBJ = {"top_0", "top_1", "top_2", "top_3", "top_4", "top_5", "hisar_big", "hisar_small", "kiz_kulesi", "galata", "cumhuriyet", "obelisk", "german_fountain", "clock_tower", "barbaros", "eagle", "tram_x",
+              "durak_x", "durak_y", "taksi", "ibb_bin", "cesme", "simit", "kedi_evi", "trafik"] +              [f"{a}_{d}" for d in ("kadikoy", "besiktas", "fatih", "beyoglu", "uskudar", "sariyer") for a in ("bench_x", "bench_y", "bin")] +              ["galata", "cumhuriyet", "tram_x", "tram_y", "kiz_kulesi", "camlica_roof", "hisar_big", "hisar_small"] + [f"top_{k}" for k in range(6)] + ["kafe", "balkon_n", "balkon_w", "boga", "depo", "tezgah_x", "tezgah_y", "klima_n", "klima_w"] + [f"cumba_{e}_{c}" for e in "nw" for c in ("krem", "kahve", "beyaz", "yesil")] + [f"tente_{e}_{c}" for e in "nw" for c in ("kirmizi", "yesil", "mavi", "bej")]
+SOLID_OBJ = {"tezgah_x", "tezgah_y", "boga", "top_0", "top_1", "top_2", "top_3", "top_4", "top_5", "hisar_big", "hisar_small", "kiz_kulesi", "galata", "cumhuriyet", "obelisk", "german_fountain", "clock_tower", "barbaros", "eagle", "tram_x",
              "tram_y", "ibb_bin", "cesme", "trafik", "taksi", "simit"}
 WALL_SRC = ("walls_exterior_house_02_", 32, 40, 42)
 ROOFS = "ist_lm_roofs"           # 0 slate, 1 light grey, 2 membrane, 3 black fascia, 4/5 membrane + truss
@@ -265,7 +265,40 @@ def _durak_geom(along):
     return bs if along == "x" else [(b0, a0, b1, a1, z0, z1) for (a0, b0, a1, b1, z0, z1) in bs]
 
 
-HAND_GEOM = {"durak_x": _durak_geom("x"), "durak_y": _durak_geom("y")}
+def _kafe_geom():
+    """table top + stem, two chairs (seat + back) - a few boxes instead of a height field"""
+    return [(0.36, 0.36, 0.64, 0.64, 0.70, 0.74), (0.47, 0.47, 0.53, 0.53, 0.0, 0.70),
+            (0.40, 0.12, 0.60, 0.30, 0.0, 0.45), (0.40, 0.10, 0.60, 0.13, 0.45, 0.85),
+            (0.40, 0.70, 0.60, 0.88, 0.0, 0.45), (0.40, 0.87, 0.60, 0.90, 0.45, 0.85)]
+
+
+def _balkon_geom(edge):
+    """slab, front railing, two side railings (the bars come from the texture's alpha)"""
+    D = 0.42
+    bs = [(0.04, 0.0, 0.96, D, 0.0, 0.12), (0.04, D - 0.03, 0.96, D, 0.12, 1.07),
+          (0.04, 0.0, 0.07, D, 0.12, 1.07), (0.93, 0.0, 0.96, D, 0.12, 1.07)]
+    return bs if edge == "n" else [(b0, a0, b1, a1, z0, z1) for (a0, b0, a1, b1, z0, z1) in bs]
+
+
+HAND_GEOM = {"durak_x": _durak_geom("x"), "durak_y": _durak_geom("y"), "kafe": _kafe_geom(),
+             "balkon_n": _balkon_geom("n"), "balkon_w": _balkon_geom("w")}
+HAND_GEOM.update({f"top_{k}": [(0.30, 0.30, 0.70, 0.70, 0.0, 0.42)] for k in range(6)})
+
+
+def _wall_geom(edge, boxes):
+    """boxes in wall coordinates (a along, d out, z up) -> model space for the 'n' / 'w' edge variant."""
+    return boxes if edge == "n" else [(d0, a0, d1, a1, z0, z1) for (a0, d0, a1, d1, z0, z1) in boxes]
+
+
+for _e in "nw":
+    HAND_GEOM[f"klima_{_e}"] = _wall_geom(_e, [(0.25, 0.02, 0.75, 0.31, 1.04, 1.48)])
+    for _c in ("krem", "kahve", "beyaz", "yesil"):
+        HAND_GEOM[f"cumba_{_e}_{_c}"] = _wall_geom(_e, [(0.02, 0.0, 0.98, 0.56, 0.0, 2.36)])
+    for _c in ("kirmizi", "yesil", "mavi", "bej"):
+        HAND_GEOM[f"tente_{_e}_{_c}"] = _wall_geom(_e, [(0.08, 0.0, 0.92, 0.56, 1.42, 2.06)])
+HAND_GEOM["depo"] = [(0.18, 0.26, 0.70, 0.78, 0.0, 0.95), (0.62, 0.62, 0.98, 0.98, 0.0, 0.80)]
+HAND_GEOM["tezgah_x"] = [(0.10, 0.20, 1.90, 0.80, 0.0, 0.92), (0.05, 0.10, 1.95, 0.90, 1.90, 2.0)]
+HAND_GEOM["tezgah_y"] = [(0.20, 0.10, 0.80, 1.90, 0.0, 0.92), (0.10, 0.05, 0.90, 1.95, 1.90, 2.0)]
 
 
 def _hand_geom(model, meta):
@@ -318,6 +351,13 @@ def assets():
     out.append((WALLS, tiles))
     out.append((FA.TR_WALLS, FA.tiles(P, props)))          # Istanbul apartment facades
     out.append((FA.FACADES, FA.special_tiles(P, props)))   # landmark facades
+    # Istanbul curbs: yellow / white painted, alternating tile by tile (S edge 0/1, E edge 2/3)
+    cs, ce = P.get("street_curbs_01_8"), P.get("street_curbs_01_15")
+    ylw, wht = (1.25, 1.05, 0.25), (1.25, 1.25, 1.22)
+    out.append(("ist_lm_curb", [(_tint(cs, ylw), props("street_curbs_01_8"), [(-0.5, 0.0, 0.40, 0.5, 0.10, 0.5)]),
+                                (_tint(cs, wht), props("street_curbs_01_8"), [(-0.5, 0.0, 0.40, 0.5, 0.10, 0.5)]),
+                                (_tint(ce, ylw), props("street_curbs_01_15"), [(0.40, 0.0, -0.5, 0.5, 0.10, 0.5)]),
+                                (_tint(ce, wht), props("street_curbs_01_15"), [(0.40, 0.0, -0.5, 0.5, 0.10, 0.5)])]))
     # roofs
     r = P.get("roofs_01_22")
     rp = props("roofs_01_22")
@@ -332,10 +372,10 @@ def assets():
     out.append((FLOORS, [(iso_floor(_seats((250, 205, 20))), fl), (iso_floor(_seats((30, 52, 130))), fl),
                          (iso_floor(_deck()), props("floors_interior_tilesandwood_01_40")),
                          (iso_floor(_seats((48, 48, 52))), fl), (iso_floor(_seats((225, 225, 225))), fl),
-                         (iso_floor(U.zebra(True)), [], [(-0.5, 0.0, -0.5, 0.5, 0.004, 0.5)]),
-                         (iso_floor(U.zebra(False)), [], [(-0.5, 0.0, -0.5, 0.5, 0.004, 0.5)]),
-                         (iso_floor(_rails(True)), [], [(-0.5, 0.0, -0.5, 0.5, 0.004, 0.5)]),
-                         (iso_floor(_rails(False)), [], [(-0.5, 0.0, -0.5, 0.5, 0.004, 0.5)]),
+                         (iso_floor(U.zebra(True)), [], [(-0.5, 0.0, -0.5, 0.5, 0.025, 0.5)]),
+                         (iso_floor(U.zebra(False)), [], [(-0.5, 0.0, -0.5, 0.5, 0.025, 0.5)]),
+                         (iso_floor(_rails(True)), [], [(-0.5, 0.0, -0.5, 0.5, 0.025, 0.5)]),
+                         (iso_floor(_rails(False)), [], [(-0.5, 0.0, -0.5, 0.5, 0.025, 0.5)]),
                          (iso_floor(_cobble()), fl), (iso_floor(_granite()), fl)]))
     # sliced Blender objects (pz/slicer.py): domes, minarets, towers, statues
     import slicer
@@ -357,7 +397,7 @@ def assets():
     _, imgs = trams.rail_tiles()
     for si in range(0, len(imgs), trams.PER_SET):
         out.append((f"ist_lm_rail_{si // trams.PER_SET:02d}",
-                    [(iso_floor(im), [], [(-0.5, 0.0, -0.5, 0.5, 0.004, 0.5)]) for im in imgs[si:si + trams.PER_SET]]))
+                    [(iso_floor(im), [], [(-0.5, 0.0, -0.5, 0.5, 0.025, 0.5)]) for im in imgs[si:si + trams.PER_SET]]))
     # props: the bull (blocks movement like a statue)
     bull = Image.open(HERE / "assets" / "boga.png").convert("RGBA")
     fener = Image.open(HERE / "assets" / "fener.png").convert("RGBA")
@@ -777,7 +817,7 @@ def boga(c: Ctx):
     c.clear(sq, c.o.CONCRETE)
     for yy, xx in zip(*np.nonzero(sq)):
         c.ground[(int(xx), int(yy))] = "floors_exterior_tilesandstone_01_5"
-    c.overlay[(0, x, y)].append(f"{PROPS}_0")
+    c.obj("boga", x - 1, y, 0)                  # sliced Blender model (2 x 1 tiles) - proper Viewpoint shape
     for dx, dy in ((-2, -2), (2, -2), (-2, 2), (2, 2)):
         c.overlay[(0, x + dx, y + dy)].append("lighting_outdoor_01_8")
     c.done.append("boga")
