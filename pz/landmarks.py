@@ -1356,6 +1356,8 @@ def dense_centre(c: Ctx, name):
     # 1) close the gaps: grow the generic lots into soft ground of their block within 7 tiles of a street
     soft = np.all(c.base == c.o.GRASS, axis=-1) | np.all(c.base == c.o.DIRT, axis=-1)
     near = ndi.distance_transform_cdt(~street, metric="taxicab") <= 7
+    if c.rc.scale <= 1.5:                                                               # 1:1: real footprints only
+        near[:] = False
     free = M & (c.lab == 0) & soft & near & ~street & ~water & ~park & ~c.quiet
     gl = np.where(np.isin(c.lab, list(generic)), c.lab, 0)
     grown = 0

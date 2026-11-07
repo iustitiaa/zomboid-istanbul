@@ -39,12 +39,22 @@ FULL_BBOX = (28.50, 40.80, 29.40, 41.20)      # pz_city.DEFAULT_BBOX: tile grid 
 PER_SET = 500
 
 
+def _canvas():
+    """(bbox, scale) of the map being built: pz_city sets IST_CANVAS for itself and its workers."""
+    import os
+    v = os.environ.get("IST_CANVAS")
+    if v:
+        f = [float(x) for x in v.split(",")]
+        return tuple(f[:4]), f[4]
+    return FULL_BBOX, SCALE
+
+
 def grid_origin():
     """(x0, y_top) of the full map canvas in scaled UTM units (pz_city.full_canvas)."""
     from pyproj import Transformer
     import osm_to_pz as o
     t = Transformer.from_crs(4326, o.UTM_EPSG, always_xy=True)
-    w, s_, e, n = FULL_BBOX
+    (w, s_, e, n), SCALE = _canvas()
     xs, ys = t.transform([w, e, w, e], [s_, s_, n, n])
     return min(xs) / SCALE, max(ys) / SCALE
 
@@ -56,6 +66,7 @@ def lines_tiles(within=None):
     from shapely.geometry import LineString
     t = Transformer.from_crs(4326, o.UTM_EPSG, always_xy=True)
     x0, yt = grid_origin()
+    SCALE = _canvas()[1]
     out = []
     for geom in load().geometry:
         if within is not None:
@@ -81,10 +92,11 @@ def centre_lines():
     import landmarks as LM
     t = Transformer.from_crs(4326, o.UTM_EPSG, always_xy=True)
     x0, yt = grid_origin()
+    SCALE = _canvas()[1]
 
     def tiles_poly(lonlat):
         return Polygon([(x / SCALE - x0, yt - y / SCALE) for x, y in (t.transform(lo, la) for lo, la in lonlat)])
-    keep = [tiles_poly([(lon, lat) for lat, lon in pts]).buffer(25) for pts, *_r in LM.CENTRES.values()]
+    keep = [tiles_poly([(lon, lat) for lat, lon in pts]).buffer(75 / SCALE) for pts, *_r in LM.CENTRES.values()]
     w, s_, e, n = KADIKOY
     keep.append(tiles_poly([(w, s_), (e, s_), (e, n), (w, n)]))
     area = unary_union(keep)

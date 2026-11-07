@@ -297,6 +297,58 @@ def osm_lot_info(rc, lay, lots, reach=3):
     return shop_room, levels, names
 
 
+def place_footprints(rc, lay, base, bld, rng, max_levels):
+    """1:1 maps: every OSM building footprint (>= 12 m2) becomes a building in its real place and shape;
+    levels from building:levels (else from its size), real shops from OSM points inside it with their names,
+    special buildings (mosques, schools, hospitals ...) by type. Buildings sharing a wall stand attached."""
+    b = bld[bld.geometry.area >= 12]
+    inner = rc.box.buffer(-2)
+    b = b[b.geometry.intersects(inner)]
+    if not len(b):
+        return np.zeros((rc.h, rc.w), np.int32), {}
+    lab, bgdf, counts = L.building_labels(rc, b, base)
+    raw = L.plan_buildings(bgdf, counts, lay["pois"], max_levels)
+    lab[~np.isin(lab, np.fromiter(raw, int, len(raw)))] = 0
+    lab = B.blockify(lab)
+    alive = set(np.unique(lab[lab > 0]).tolist())
+    shop_room, osm_levels, shop_names = osm_lot_info(rc, lay, lab)
+    lv_tag = o.tag(bgdf, "building:levels")
+    cnt = np.bincount(lab.ravel())
+    plans = {}
+    for bid, pl in raw.items():
+        if bid not in alive:
+            continue
+        tiles = int(cnt[bid]) if bid < len(cnt) else 0
+        special = (pl["rooms"][0] in ("hall", "church") or pl["amenity"] in SPECIAL_AMENITY
+                   or pl["building"] in L.LANDMARK_ROOM)
+        if special:
+            pl["style"] = facade(rc, bid, B.P_DEFAULT)
+            pl["roof"] = roof_of(rc, bid, B.P_DEFAULT)
+            plans[bid] = pl
+            continue
+        tagged = str(lv_tag.iloc[bid - 1]) not in ("None", "nan", "")
+        h = L.h32("lv", rc.x0, bid)
+        levels = osm_levels.get(bid) or (pl["levels"] if tagged else
+                                         int(np.clip(round(3 + tiles / 90) + (h % 3) - 1, 2, 8)))
+        levels = int(min(max_levels, max(1, levels)))
+        shop = shop_room.get(bid)
+        ground = shop or "livingroom"
+        upper = L.HOME_ROOMS if levels > 1 else ["bedroom"]
+        plans[bid] = {
+            "levels": levels,
+            "rooms": [ground] + [upper[(k - 1) % len(upper)] for k in range(1, levels)],
+            "style": facade(rc, bid, B.P_DEFAULT),
+            "roof": roof_of(rc, bid, B.P_DEFAULT),
+            "floor_home": L.FLOORS_HOME[L.h32("f", rc.x0, bid) % len(L.FLOORS_HOME)],
+            "floor_shop": L.FLOORS_SHOP[L.h32("g", rc.x0, bid) % len(L.FLOORS_SHOP)],
+            "amenity": "", "building": "generic", "tiles": tiles, "group": bid,
+        }
+        if bid in shop_names:
+            plans[bid]["sign"] = shop_names[bid]
+    lab[~np.isin(lab, np.fromiter(plans, int, len(plans)))] = 0
+    return lab, plans
+
+
 def place_buildings(rc, lay, base, veg, street, lot_concrete, rng, max_levels):
     """Landmarks at their scaled footprint + generic street-front buildings by OSM density."""
     bld = lay["buildings"]
@@ -317,6 +369,9 @@ def place_buildings(rc, lay, base, veg, street, lot_concrete, rng, max_levels):
             sel = dg[dg.prof == pv]
             if len(sel):
                 prof[o.raster_mask(rc, sel.geometry)] = pv
+
+    if rc.scale <= 1.5:                          # 1:1 - every real OSM footprint is a building of its own
+        return place_footprints(rc, lay, base, bld, rng, max_levels)
 
     # ---- landmarks ----
     S2 = rc.scale ** 2
@@ -629,11 +684,23 @@ def main(argv=None):
     ap.add_argument("--patch-into", type=Path, help="full build to update in --patch-bbox mode (e.g. build_city2)")
     ap.add_argument("--sign-districts", default="Kadıköy",
                     help="comma separated districts whose OSM-named shops get real signs ('' = none)")
+    ap.add_argument("--map-id", help="mod / map id (default pz_lots.MAP_ID, Istanbul_1to3); e.g. Kadikoy_1to1")
+    ap.add_argument("--title", help="map title (default 'Istanbul 1:<scale>')")
     args = ap.parse_args(argv)
+    if args.map_id:
+        L.MAP_ID = args.map_id
 
     defs = tiledefs.load()
     L.validate_sprites(defs)
     canvas = full_canvas(args.bbox, args.scale)
+    import os
+    os.environ["IST_CANVAS"] = ",".join(str(v) for v in (*args.bbox, args.scale))   # pz/trams.py tile grid
+    if not args.patch_bbox:                      # what install_build.py needs to install this build later
+        args.out.mkdir(parents=True, exist_ok=True)
+        (args.out / "build.json").write_text(json.dumps({
+            "map_id": L.MAP_ID, "title": args.title or f"Istanbul 1:{args.scale:g}", "scale": args.scale,
+            "bbox": list(args.bbox), "cells": [canvas.cells_w, canvas.cells_h],
+            "cell_offset": list(args.cell_offset)}, ensure_ascii=False, indent=1), encoding="utf-8")
     o.log(f"1:{args.scale:g} canvas: {canvas.cells_w} x {canvas.cells_h} cells = "
           f"{canvas.cells_w * canvas.cells_h} cells ({canvas.w} x {canvas.h} tiles)")
 
@@ -866,8 +933,9 @@ def main(argv=None):
             continue
         c = dist[dist.name == name].geometry.iloc[0].representative_point()
         regions.append({"name": name, "zoomX": int(c.x), "zoomY": int(c.y), "points": pts})
-    titles = WM.write_spawn_folders(extra / "spawns", regions, L.MAP_ID, f"Istanbul 1:{args.scale:g}")
-    titles[L.MAP_ID] = {"title": f"İstanbul 1:{args.scale:g}",
+    title = args.title or f"Istanbul 1:{args.scale:g}"
+    titles = WM.write_spawn_folders(extra / "spawns", regions, L.MAP_ID, title)
+    titles[L.MAP_ID] = {"title": args.title or f"İstanbul 1:{args.scale:g}",
                         "description": f"İstanbul, OpenStreetMap verisinden 1:{args.scale:g} ölçekte. "
                                        "Harita verisi (c) OpenStreetMap katkıcıları, ODbL."}
     WM.write_translations_v2(extra / "lua_shared", translations, titles)
@@ -875,7 +943,7 @@ def main(argv=None):
     o.log(f"Map labels: {len(labels)}, spawn districts: {len(regions)} ({', '.join(r['name'] for r in regions)})")
 
     if not args.no_install and not args.skip_compile:
-        m = L.write_mod(args.mods_dir, lots, canvas, spawns, args.cell_offset, title=f"Istanbul 1:{args.scale:g}",
+        m = L.write_mod(args.mods_dir, lots, canvas, spawns, args.cell_offset, title=title,
                         extra_dir=extra)
         o.log(f"Installed mod -> {m}")
 
