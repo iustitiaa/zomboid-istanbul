@@ -72,7 +72,8 @@ def _clean(lab, min_tiles=30, min_side=5):
     return lab
 
 
-def fill_blocks(free, street, cover, prof, rng, first_id, group_r=0, keep=None, group_r_out=None):
+def fill_blocks(free, street, cover, prof, rng, first_id, group_r=0, keep=None, group_r_out=None, depth=None,
+                min_block=60):
     """free: bool tiles a building may use; street: bool road+sidewalk; cover: bool real OSM footprints;
     prof: int8 profile per tile. Returns (lots int32 label grid with ids >= first_id or 0,
     {lot_id: profile}, built_block mask)."""
@@ -85,12 +86,13 @@ def fill_blocks(free, street, cover, prof, rng, first_id, group_r=0, keep=None, 
     bcov = ndi.mean(cover, blocks, idx)
     bprof = ndi.median(prof, blocks, idx).astype(int)
     need = np.array([PROFILE[p][3] for p in bprof])
-    built_ids = idx[(bcov >= need) & (bsize >= 60)]
+    built_ids = idx[(bcov >= need) & (bsize >= min_block)]
     built = np.isin(blocks, built_ids)
 
     dist = ndi.distance_transform_cdt(~street, metric="taxicab")
     near_real = ndi.binary_dilation(cover, iterations=3)
-    depth = np.choose(prof.clip(0, 3), [PROFILE[k][1] for k in range(4)])
+    if depth is None:
+        depth = np.choose(prof.clip(0, 3), [PROFILE[k][1] for k in range(4)])
     ring = built & (dist <= depth) & near_real
     front = ring & (dist == 1)
 

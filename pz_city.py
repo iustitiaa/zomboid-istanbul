@@ -33,6 +33,7 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import shapely
+from scipy import ndimage as ndi
 from PIL import Image
 from pyproj import Transformer
 from shapely.geometry import box
@@ -165,7 +166,8 @@ def raster_region(rc, lay, sea):
     car = roads[o.is_line(roads) & hw.isin(list(MIN_ROAD)) & above]
     real = [o.road_width(h, l) for h, l in zip(o.tag(car, "highway"), o.tag(car, "lanes"))]
     w = np.array([max(MIN_ROAD[h], r / rc.scale) for h, r in zip(o.tag(car, "highway"), real)])
-    sw = np.array([SIDEWALK.get(h, 0) for h in o.tag(car, "highway")], float)
+    wide = 2 if rc.scale <= 1.5 else 1                  # 1 tile was 3 m at 1:3: 1:1 pavements get 2 tiles
+    sw = np.array([SIDEWALK.get(h, 0) * wide for h in o.tag(car, "highway")], float)
     bridge = (o.tag(car, "bridge").notna() & ~o.tag(car, "bridge").eq("no")).values
     walk = roads[o.is_line(roads) & hw.isin(list(WALK)) & above]
     walk_areas = roads[o.is_area(roads) & hw.isin(list(WALK)) & above].geometry
@@ -176,7 +178,7 @@ def raster_region(rc, lay, sea):
     has_sw = sw > 0
     sw_polys = o.buffer_lines(car.geometry[has_sw], (w + 2 * sw)[has_sw]) if has_sw.any() else np.array([])
     sw_bridge = bridge[has_sw]
-    walk_polys = o.buffer_lines(walk.geometry, [WALK[h] for h in o.tag(walk, "highway")]) if len(walk) else []
+    walk_polys = o.buffer_lines(walk.geometry, [WALK[h] * wide for h in o.tag(walk, "highway")]) if len(walk) else []
     rail_polys = o.buffer_lines(rail.geometry, [RAIL_W] * len(rail)) if len(rail) else []
 
     base = np.empty((rc.h, rc.w, 3), np.uint8)
@@ -309,7 +311,16 @@ def place_footprints(rc, lay, base, bld, rng, max_levels):
     lab, bgdf, counts = L.building_labels(rc, b, base)
     raw = L.plan_buildings(bgdf, counts, lay["pois"], max_levels)
     lab[~np.isin(lab, np.fromiter(raw, int, len(raw)))] = 0
-    lab = B.blockify(lab)
+    # attached terraces: rasterising two footprints that share a wall leaves 1-tile slits between them -
+    # give such a slit to a neighbour, so the row stands wall to wall like the real street
+    water = np.all(base == o.WATER, axis=-1)
+    for _ in range(2):
+        free = (lab == 0) & ~water
+        lft, rgt = np.roll(lab, 1, 1), np.roll(lab, -1, 1)
+        up_, dn_ = np.roll(lab, 1, 0), np.roll(lab, -1, 0)
+        hfill = free & (lft > 0) & (rgt > 0)
+        vfill = free & (up_ > 0) & (dn_ > 0) & ~hfill
+        lab = np.where(hfill, lft, np.where(vfill, up_, lab))
     alive = set(np.unique(lab[lab > 0]).tolist())
     shop_room, osm_levels, shop_names = osm_lot_info(rc, lay, lab)
     lv_tag = o.tag(bgdf, "building:levels")
@@ -349,6 +360,66 @@ def place_footprints(rc, lay, base, bld, rng, max_levels):
     return lab, plans
 
 
+OPEN_LANDUSE = {"grass", "construction", "cemetery", "recreation_ground", "railway", "village_green", "brownfield"}
+INFILL_COVER = 0.33       # real footprint share around a gap for it to count as a dense block OSM left unmapped
+INFILL_DEPTH = 14         # tiles (m) a filled building reaches back from the pavement
+
+
+def infill_missing(rc, lay, base, veg, street, lot_concrete, cover, lab, plans, rng, max_levels):
+    """1:1 maps: OSM misses some footprints inside otherwise dense blocks (Altiyol had a whole block face
+    empty). Where a free street frontage sits among real buildings, fill it with attached generic lots
+    the way the 1:3 block fill does - never on squares, parks, yards with trees or water."""
+    land = lay.get("land")
+    open_m = np.zeros((rc.h, rc.w), bool)
+    if land is not None and len(land):
+        sel = (o.tag(land, "place").notna() | o.tag(land, "leisure").notna()
+               | o.tag(land, "amenity").notna() | o.tag(land, "landuse").isin(list(OPEN_LANDUSE)))
+        if sel.any():
+            open_m = o.raster_mask(rc, land[sel].geometry)
+    water = np.all(base == o.WATER, axis=-1)
+    ground_ok = (np.all(base == o.GRASS, axis=-1) | lot_concrete) & np.all(veg == o.VEG_NONE, axis=-1)
+    near_bld = ndi.binary_dilation(lab > 0, iterations=1)
+    free = ground_ok & ~street & ~water & ~open_m & ~near_bld
+    dense = box_mean(cover, 25) >= INFILL_COVER
+    free &= dense
+    m = 4
+    free[:m], free[-m:], free[:, :m], free[:, -m:] = False, False, False, False
+    nid = int(lab.max()) + 1
+    prof = np.full(lab.shape, B.P_CORE, np.int8)
+    lots, _, _, _ = B.fill_blocks(free, street, np.ones_like(free), prof, rng, nid, depth=INFILL_DEPTH,
+                                  min_block=80)
+    lots[~free] = 0
+    if not lots.any():
+        return lab, plans
+    lots = B.rectify(lots)
+    lots[~free] = 0
+    cnt = np.bincount(lots.ravel())
+    shop_room, osm_levels, shop_names = osm_lot_info(rc, lay, lots)
+    for lid in np.unique(lots[lots > 0]):
+        lid = int(lid)
+        if cnt[lid] < 30:                         # slivers left after rectify
+            lots[lots == lid] = 0
+            continue
+        h = L.h32("lv", rc.x0, lid)
+        levels = osm_levels.get(lid) or int(np.clip(round(3 + cnt[lid] / 90) + (h % 3) - 1, 3, 7))
+        levels = int(min(max_levels, levels))
+        ground = shop_room.get(lid) or (str(rng.choice(L.SHOP_ROOMS)) if rng.random() < 0.6 else "livingroom")
+        upper = L.HOME_ROOMS if levels > 1 else ["bedroom"]
+        plans[lid] = {
+            "levels": levels,
+            "rooms": [ground] + [upper[(k - 1) % len(upper)] for k in range(1, levels)],
+            "style": facade(rc, lid, B.P_DEFAULT),
+            "roof": roof_of(rc, lid, B.P_DEFAULT),
+            "floor_home": L.FLOORS_HOME[L.h32("f", rc.x0, lid) % len(L.FLOORS_HOME)],
+            "floor_shop": L.FLOORS_SHOP[L.h32("g", rc.x0, lid) % len(L.FLOORS_SHOP)],
+            "amenity": "", "building": "generic", "tiles": int(cnt[lid]), "group": lid,
+        }
+        if lid in shop_names:
+            plans[lid]["sign"] = shop_names[lid]
+    lab = np.where(lots > 0, lots, lab)
+    return lab, plans
+
+
 def place_buildings(rc, lay, base, veg, street, lot_concrete, rng, max_levels):
     """Landmarks at their scaled footprint + generic street-front buildings by OSM density."""
     bld = lay["buildings"]
@@ -371,7 +442,8 @@ def place_buildings(rc, lay, base, veg, street, lot_concrete, rng, max_levels):
                 prof[o.raster_mask(rc, sel.geometry)] = pv
 
     if rc.scale <= 1.5:                          # 1:1 - every real OSM footprint is a building of its own
-        return place_footprints(rc, lay, base, bld, rng, max_levels)
+        lab, plans = place_footprints(rc, lay, base, bld, rng, max_levels)
+        return infill_missing(rc, lay, base, veg, street, lot_concrete, cover, lab, plans, rng, max_levels)
 
     # ---- landmarks ----
     S2 = rc.scale ** 2
