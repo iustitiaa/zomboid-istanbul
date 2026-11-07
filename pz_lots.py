@@ -672,7 +672,10 @@ def write_mod_standalone(mod_root: Path, lots: Path, canvas, cell_off, title, ex
                 shutil.rmtree(dst)
             shutil.copytree(sdir / "modelpacks", dst)
             (m / "42" / "media" / "lua" / "client").mkdir(parents=True, exist_ok=True)
-            shutil.copy2(sdir / "lua" / "Istanbul_Viewpoint.lua", m / "42" / "media" / "lua" / "client")
+            lua = (sdir / "lua" / "Istanbul_Viewpoint.lua").read_text(encoding="utf-8")
+            # the pack registers under this mod's own id (Kadikoy_1to1 ...), not the one it was written with
+            (m / "42" / "media" / "lua" / "client" / "Istanbul_Viewpoint.lua").write_text(
+                lua.replace("Istanbul_1to3", MAP_ID), encoding="utf-8")
         if geo.exists() and jar.exists():
             (m / "42" / "media" / "java").mkdir(parents=True, exist_ok=True)
             shutil.copy2(jar, m / "42" / "media" / "java" / "Istanbul_1to3.jar")
