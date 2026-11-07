@@ -1,5 +1,5 @@
 """Rebuild only the custom tile assets (sign boards + landmark tiles + Viewpoint geometry) of a build,
-without re-rendering any map cell:  python rebuild_assets.py build_city3"""
+without re-rendering any map cell:  python rebuild_assets.py build_kadikoy"""
 import sys
 from pathlib import Path
 import shapely
