@@ -71,13 +71,15 @@ def _map_k():
 K = _map_k()
 FIELD_W, FIELD_H = 27 * K, 39 * K   # pitch incl. grass margin (E-W x N-S) - real 105 x 68 m
 TIERS, BAND = 4, 3 * K
+STAND_LV = 2 if K > 1 else 1        # storeys per stand band: a 9-tile band only 1 storey high is far too flat
 
 
 def set_scale(scale):
     """Re-derive the landmark sizes for a map scale (the main process imports this module before it knows)."""
-    global K, FIELD_W, FIELD_H, BAND
+    global K, FIELD_W, FIELD_H, BAND, STAND_LV
     K = max(1, int(round(3.0 / scale)))
     FIELD_W, FIELD_H, BAND = 27 * K, 39 * K, 3 * K
+    STAND_LV = 2 if K > 1 else 1
 
 BOARD_LIST = [                   # (key, text, bg, fg, length in tiles)
     ("fb", "FENERBAHÇE", (16, 28, 78), (255, 214, 0), 12, 20, 180),
@@ -610,9 +612,11 @@ def stadium(c: Ctx):
     p = c.centre_of("Chobani Stadyumu Fenerbahçe Şükrü Saracoğlu Spor Kompleksi")
     if p is None:
         return
-    conc = wall_style("concrete")
-    if _stadium(c, p, floor(0), floor(1), [conc, wall_style("glass"), wall_style("lightgrey"),
-                                           wall_style("lightgrey"), wall_style("white")], ("fb", "ss")):
+    conc, glass, grey, white = (wall_style(n) for n in ("concrete", "glass", "lightgrey", "white"))
+    # 1:1: the real bowl is ~30 m high - each stand band rises two storeys, so the facade is 9 storeys:
+    # concrete plinth, glass shop/office band, grey cladding, the white top band under the roof
+    fz = ([conc, glass, glass] + [grey] * (TIERS * STAND_LV - 2) + [white]) if STAND_LV > 1 else         [conc, glass, grey, grey, white]
+    if _stadium(c, p, floor(0), floor(1), fz, ("fb", "ss")):
         c.done.append("stadium")
 
 
@@ -651,11 +655,11 @@ def _stadium(c: Ctx, p, seat_north, seat_other, facade_z, boards, rounded=False,
     group = None
     for b in range(1, TIERS + 1):
         m = stands & (band == b)
-        bid = c.building(m, b, conc, seat_other, ["hall"], c.L.FLOORS_SHOP[0], group)
+        bid = c.building(m, b * STAND_LV, conc, seat_other, ["hall"], c.L.FLOORS_SHOP[0], group)
         c.plans[bid]["nowin"] = True
         c.plans[bid]["roof_tiles"] = {(int(x), int(y)): seat_north for y, x in zip(*np.nonzero(m & north))}
         group = group or bid
-    top = TIERS + 1
+    top = TIERS * STAND_LV + 1
     ring = d == OUT
     fid = c.building(ring, top, conc, roof(2), ["hall"], c.L.FLOORS_SHOP[0], group)
     c.plans[fid]["roof_tiles"] = {(int(x), int(y)): (roof(6 + int(x) % 2) if dy[y, x] >= dx[y, x] else roof(8 + int(y) % 2))

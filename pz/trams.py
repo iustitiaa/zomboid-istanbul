@@ -5,7 +5,7 @@ import osmium
 import shapely
 
 HERE = Path(__file__).resolve().parent.parent
-CACHE = HERE / "build_city" / "osm" / "trams_all.parquet"
+CACHE = HERE / "data" / "cache" / "trams_all.parquet"     # every tram way in the pbf, shared by all builds
 BBOX = (28.50, 40.80, 29.40, 41.20)
 KADIKOY = (29.010, 40.975, 29.050, 41.000)   # Moda tram: the only line with bollard balls
 AREA = (28.940, 40.975, 29.060, 41.050)       # rails are drawn only here (the hand-made district centres)
@@ -30,6 +30,7 @@ def load():
             continue
         rows.append({"name": obj.tags.get("name"), "geometry": g})
     gdf = gpd.GeoDataFrame(rows, geometry="geometry", crs="EPSG:4326")
+    CACHE.parent.mkdir(parents=True, exist_ok=True)
     gdf.to_parquet(CACHE)
     return gdf
 
