@@ -19,3 +19,6 @@ reg = C.SG.build_registry(details, shapely.union_all(area.geometry.values), extr
 print("signs:", len(reg))
 nfr, npg = C.SG.build_assets(reg, out / "signs", extra=C.LM.assets(), placed=C.SG.used_sprites(out / "lots"))
 print("tiles:", nfr, "pages:", npg)
+
+import modelpack as MP
+print("models:", MP.build(out / "signs", C.LM.OBJ_MODELS, C.LM.disabled))

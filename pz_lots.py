@@ -665,6 +665,14 @@ def write_mod_standalone(mod_root: Path, lots: Path, canvas, cell_off, title, ex
         if geo.exists():
             (m / "common" / "media").mkdir(parents=True, exist_ok=True)
             shutil.copy2(geo, m / "common" / "media" / "tileGeometry.txt")
+        # Viewpoint model packs (pz/modelpack.py): real 3D models for our objects + the Lua that registers them
+        if (sdir / "modelpacks").exists():
+            dst = m / "42" / "media" / "modelpacks"
+            if dst.exists():
+                shutil.rmtree(dst)
+            shutil.copytree(sdir / "modelpacks", dst)
+            (m / "42" / "media" / "lua" / "client").mkdir(parents=True, exist_ok=True)
+            shutil.copy2(sdir / "lua" / "Istanbul_Viewpoint.lua", m / "42" / "media" / "lua" / "client")
         if geo.exists() and jar.exists():
             (m / "42" / "media" / "java").mkdir(parents=True, exist_ok=True)
             shutil.copy2(jar, m / "42" / "media" / "java" / "Istanbul_1to1.jar")

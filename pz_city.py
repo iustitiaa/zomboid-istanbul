@@ -742,6 +742,9 @@ def main(argv=None):
     sign_dir = (args.patch_into or args.out) / "signs"
     placed = SG.used_sprites(lots, *([args.patch_into / "lots"] if args.patch_into else []))
     nfr, npg = SG.build_assets(signs_reg, sign_dir, extra=LM.assets(), placed=placed)
+    import modelpack as MP
+    nmod, nbind = MP.build(sign_dir, LM.OBJ_MODELS, LM.disabled)
+    o.log(f"Viewpoint model pack: {nmod} models, {nbind} sprites bound")
     o.log(f"Custom tile assets (signs + landmarks): {nfr:,} tiles on {npg} atlas pages -> {sign_dir}")
     if not args.skip_compile:
         src = str(lots.resolve())

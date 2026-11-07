@@ -889,6 +889,78 @@ for _o in [o for o in sc.objects if o.type in ("FONT", "CURVE")]:      # text / 
     bpy.context.view_layer.objects.active = _o
     bpy.ops.object.convert(target="MESH")
 objs = [o for o in sc.objects if o.type == "MESH"]
+
+
+def export_obj(path):
+    """Viewpoint model pack mesh (OUT.obj + OUT.mtl + OUT_pal.png): Z up, +X east, +Y south, 1 unit = 1 tile,
+    origin at the model's NW footprint corner on its floor (the pack writer shifts it onto the bound tile).
+    Every material's colour is one cell of a small palette texture, so the whole model is a single texture."""
+    import os
+    NL = chr(10)
+    total = sum(len(o.data.polygons) for o in objs)
+    budget = 4000                                        # triangles per model: light enough for Viewpoint
+    for o in objs:
+        n = len(o.data.polygons)
+        if total > budget and n > 200:
+            m = o.modifiers.new("dec", "DECIMATE")
+            m.ratio = max(0.02, min(1.0, budget / total))
+    dg = bpy.context.evaluated_depsgraph_get()
+    mats, verts, faces = {}, [], []
+    for o in objs:
+        ev = o.evaluated_get(dg)
+        me = ev.to_mesh()
+        me.calc_loop_triangles()
+        mw = ev.matrix_world
+        base = len(verts)
+        for v in me.vertices:
+            w = mw @ v.co
+            verts.append((w.x, -w.y, w.z))
+        for t in me.loop_triangles:
+            m = me.materials[t.material_index] if len(me.materials) else None
+            key = m.name if m else "none"
+            if key not in mats:
+                col = (0.7, 0.7, 0.7, 1.0)
+                if m is not None and m.use_nodes and "Principled BSDF" in m.node_tree.nodes:
+                    col = tuple(m.node_tree.nodes["Principled BSDF"].inputs["Base Color"].default_value)
+                mats[key] = (len(mats), col)
+            faces.append((base + t.vertices[0], base + t.vertices[1], base + t.vertices[2], mats[key][0]))
+        ev.to_mesh_clear()
+    G = 16
+    S = G * 4
+    img = bpy.data.images.new("pal", S, S, alpha=False)
+    px = [0.0] * (S * S * 4)
+    for key, (k, col) in mats.items():
+        cx, cy = k % G, k // G
+        c = [max(0.0, min(1.0, col[i])) ** (1 / 2.2) for i in range(3)] + [1.0]
+        for yy in range(cy * 4, cy * 4 + 4):
+            for xx in range(cx * 4, cx * 4 + 4):
+                i = ((S - 1 - yy) * S + xx) * 4            # Blender images are stored bottom row first
+                px[i:i + 4] = c
+    img.pixels = px
+    img.filepath_raw = path + "_pal.png"
+    img.file_format = "PNG"
+    img.save()
+    name = os.path.basename(path)
+    with open(path + ".mtl", "w") as f:
+        f.write("newmtl " + name + NL + "Kd 1 1 1" + NL + "Ka .25 .25 .25" + NL + "Ks 0 0 0" + NL + "d 1" + NL
+                + "illum 1" + NL + "map_Kd " + name + "_pal.png" + NL)
+    with open(path + ".obj", "w") as f:
+        f.write("# " + name + ": Istanbul_1to1, own Blender model (tools/blender_obj.py). "
+                "Z up, +X east, +Y south, 1 unit = 1 tile" + NL)
+        f.write("mtllib " + name + ".mtl" + NL + "o " + name + NL + "usemtl " + name + NL)
+        for x, y, z in verts:
+            f.write("v %.5f %.5f %.5f%s" % (x, y, z, NL))
+        for k in range(len(mats)):
+            cx, cy = k % G, k // G
+            f.write("vt %.5f %.5f%s" % ((cx * 4 + 2) / S, 1 - (cy * 4 + 2) / S, NL))
+        for a, b, c, k in faces:                         # y mirrored (south positive): flip the winding
+            f.write("f %d/%d %d/%d %d/%d%s" % (a + 1, k + 1, c + 1, k + 1, b + 1, k + 1, NL))
+    print("OBJ", path, len(verts), "verts", len(faces), "faces", len(mats), "materials")
+
+
+if "--obj" in argv:
+    export_obj(OUT)
+    raise SystemExit(0)
 pts = [o.matrix_world @ mathutils.Vector(c) for o in objs for c in o.bound_box]
 cam = bpy.data.cameras.new("cam")
 cam.type = "ORTHO"

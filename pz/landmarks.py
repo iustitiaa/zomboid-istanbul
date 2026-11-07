@@ -380,6 +380,8 @@ def assets():
     # sliced Blender objects (pz/slicer.py): domes, minarets, towers, statues
     import slicer
     for model in OBJ_MODELS:
+        if disabled(model):
+            continue
         fr = slicer.frames(model)
         bxs = slicer.boxes(model)
         meta = json.loads((slicer.ASSETS / f"{model}.json").read_text())
@@ -431,6 +433,14 @@ def assets():
 
 
 # ---------------------------------------------------------------- stamping
+# hand-made street props switched off (2026-11-07: to be redone from scratch the way Real USA's work in Viewpoint)
+DISABLED_PREFIX = ()          # all props back: Viewpoint now draws them as real models (pz/modelpack.py)
+
+
+def disabled(model):
+    return model.startswith(DISABLED_PREFIX)
+
+
 class Ctx:
     def __init__(self, rc, lay, lab, plans, base, veg, o, L):
         self.rc, self.lay, self.lab, self.plans, self.base, self.veg, self.o, self.L = rc, lay, lab, plans, base, veg, o, L
@@ -499,6 +509,8 @@ class Ctx:
 
     def obj(self, model, x0, y0, z0=0):
         """Place a sliced Blender object with its footprint's NW corner on tile (x0, y0) at level z0."""
+        if disabled(model):
+            return
         import slicer
         for n, (i, j, k) in enumerate(slicer.keys(model)):
             self.overlay[(z0 + k, x0 + i, y0 + j)].append(f"ist_lm_obj_{model}_{n}")
