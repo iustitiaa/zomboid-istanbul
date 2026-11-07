@@ -13,7 +13,7 @@ Pipeline
      in the format PZWorldEd's --export-lot-sources produces.
   4. PZWorldEd.exe (PZ_Mapping_Tools build 20261030+) recalculates navigation and compiles
      the sources into the game's binary .lotheader / .lotpack / chunkdata files.
-  5. A Build 42 mod folder is assembled (common/ + 42/media/maps/Istanbul_1to1/...).
+  5. A Build 42 mod folder is assembled (common/ + 42/media/maps/Istanbul_1to3/...).
 
 Format facts (verified against vanilla Muldraugh 49_6 exported with --export-lot-sources):
   * cell = 256x256 tiles, chunk = 8x8, 32x32 chunks per cell
@@ -46,7 +46,7 @@ NCH = CELL // CH
 o.CELL = CELL                                   # Build 42 cell size
 
 WORLDED = HERE / "tools" / "PZ_Mapping_Tools" / "bin" / "PZWorldEd.exe"
-MAP_ID = "Istanbul_1to1"
+MAP_ID = "Istanbul_1to3"
 
 # ------------------------------------------------------------------------------------------
 # Sprites
@@ -585,7 +585,7 @@ def run_worlded(*args):
 # ------------------------------------------------------------------------------------------
 # Mod packaging
 # ------------------------------------------------------------------------------------------
-def write_mod(mod_root: Path, lots: Path, canvas, spawns, cell_off, title="Istanbul 1:1", extra_dir=None):
+def write_mod(mod_root: Path, lots: Path, canvas, spawns, cell_off, title="Istanbul 1:3", extra_dir=None):
     """Standalone world (as Real USA does it): the map lives in common/media/maps (the World Select
     screen only looks there), its map.info has no lots= line, so Kentucky is not loaded at all, and
     every spawn district is a small folder of its own (map.info lots=<this map> + spawnpoints.lua)."""
@@ -659,9 +659,9 @@ def write_mod_standalone(mod_root: Path, lots: Path, canvas, cell_off, title, ex
             shutil.copy2(sdir / f, m / "42" / "media" / f)
         info += f"pack={SG.PACK_NAME}\ntiledef={SG.TILEDEF_NAME} {SG.TILEDEF_NUMBER}\n"
         # Viewpoint (3D) support: tile geometry for our custom tiles + the ZombieBuddy bridge that hands it
-        # to the renderer (source in tools/java, built to tools/java/Istanbul_1to1.jar)
+        # to the renderer (source in tools/java, built to tools/java/Istanbul_1to3.jar)
         geo = sdir / "tileGeometry.txt"
-        jar = HERE / "tools" / "java" / "Istanbul_1to1.jar"
+        jar = HERE / "tools" / "java" / "Istanbul_1to3.jar"
         if geo.exists():
             (m / "common" / "media").mkdir(parents=True, exist_ok=True)
             shutil.copy2(geo, m / "common" / "media" / "tileGeometry.txt")
@@ -675,8 +675,8 @@ def write_mod_standalone(mod_root: Path, lots: Path, canvas, cell_off, title, ex
             shutil.copy2(sdir / "lua" / "Istanbul_Viewpoint.lua", m / "42" / "media" / "lua" / "client")
         if geo.exists() and jar.exists():
             (m / "42" / "media" / "java").mkdir(parents=True, exist_ok=True)
-            shutil.copy2(jar, m / "42" / "media" / "java" / "Istanbul_1to1.jar")
-            info += ("require=\\ZombieBuddy\njavaJarFile=media/java/Istanbul_1to1.jar\njavaPkgName=istanbul1to1\n"
+            shutil.copy2(jar, m / "42" / "media" / "java" / "Istanbul_1to3.jar")
+            info += ("require=\\ZombieBuddy\njavaJarFile=media/java/Istanbul_1to3.jar\njavaPkgName=istanbul1to3\n"
                      "ZBVersionMin=2.3.0\n")
     (m / "42" / "mod.info").write_text(info, encoding="utf-8")
     poster = Image.open(lots / "preview.png").convert("RGB")

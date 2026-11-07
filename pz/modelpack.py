@@ -22,7 +22,7 @@ HERE = Path(__file__).resolve().parent.parent
 OBJ_DIR = HERE / "build_assets" / "obj"
 PACK_ID = "istanbul_models"
 STOREY = 2.4495
-LUA = """-- Istanbul_1to1: our own objects as real 3D models in Viewpoint's first-person view (client only, optional).
+LUA = """-- Istanbul_1to3: our own objects as real 3D models in Viewpoint's first-person view (client only, optional).
 -- The isometric game uses the tiles either way; without Viewpoint this file does nothing.
 if isServer() then return end
 local MANIFESTS = { "media/modelpacks/istanbul_models/pack.properties" }
@@ -31,12 +31,12 @@ local function register()
     if not Viewpoint or not Viewpoint.ModelPacks then return end
     for _, path in ipairs(MANIFESTS) do
         if not done[path] then
-            local ok, res = pcall(Viewpoint.ModelPacks.register, "Istanbul_1to1", path)
+            local ok, res = pcall(Viewpoint.ModelPacks.register, "Istanbul_1to3", path)
             if ok and res then
                 done[path] = true
-                print("[Istanbul_1to1] Viewpoint models registered: " .. path)
+                print("[Istanbul_1to3] Viewpoint models registered: " .. path)
             elseif not ok then
-                print("[Istanbul_1to1] Viewpoint models not registered: " .. tostring(res))
+                print("[Istanbul_1to3] Viewpoint models not registered: " .. tostring(res))
             end
         end
     end
@@ -56,7 +56,7 @@ def build(out_dir: Path, models, disabled=lambda m: False):
     pack.mkdir(parents=True)
     (pack / "empty.obj").write_text("# nothing: the object is drawn by its anchor tile's model\n"
                                     "v 0 0 0\nv 0 0 0\nv 0 0 0\nf 1 2 3\n")
-    lines = ["# Istanbul_1to1 objects for Viewpoint's 3D view: our own Blender models (tools/blender_obj.py --obj).",
+    lines = ["# Istanbul_1to3 objects for Viewpoint's 3D view: our own Blender models (tools/blender_obj.py --obj).",
              "# Z up, +X east, +Y south, 1 unit = 1 tile, origin at the bound tile's centre on its floor.",
              f"id={PACK_ID}", "name=Istanbul 1:3 objects", "model.empty=empty.obj"]
     nm = nb = 0

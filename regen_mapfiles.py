@@ -12,7 +12,7 @@ from pathlib import Path
 
 from pz import worldmap as WM
 
-MAP_ID = "Istanbul_1to1"
+MAP_ID = "Istanbul_1to3"
 TOWN_FIX = {}
 
 

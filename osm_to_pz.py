@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 osm_to_pz.py - OpenStreetMap -> Project Zomboid WorldEd raster pipeline
-Target: 1:1 scale central Istanbul (Historic Peninsula + Beyoglu + Kadikoy waterfront).
+Target: 1:3 scale Istanbul (Historic Peninsula + Beyoglu + Kadikoy waterfront).
 
 Outputs (in --out, default ./build):
     base_map.png        W x H px, 24-bit RGB, exact WorldEd palette colours, no anti-aliasing

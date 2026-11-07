@@ -1,4 +1,4 @@
-package istanbul1to1;
+package istanbul1to3;
 
 import me.zed_0xff.zombie_buddy.Patch;
 
@@ -7,7 +7,7 @@ import me.zed_0xff.zombie_buddy.Patch;
 public final class InitPatch {
     @Patch.OnExit(suppress = Throwable.class)
     public static void exit() {
-        System.out.println("[Istanbul_1to1] " + Geometry.merge());
+        System.out.println("[Istanbul_1to3] " + Geometry.merge());
     }
 
     private InitPatch() {

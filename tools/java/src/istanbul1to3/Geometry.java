@@ -1,4 +1,4 @@
-package istanbul1to1;
+package istanbul1to3;
 
 import java.lang.reflect.Field;
 import java.util.HashSet;
@@ -12,7 +12,7 @@ import java.util.Set;
  * domes, minarets and statues get 3D shapes in Viewpoint too. Vanilla tilesets are never touched.
  */
 public final class Geometry {
-    static final String MOD_ID = "Istanbul_1to1";
+    static final String MOD_ID = "Istanbul_1to3";
     static volatile String status = "not run";
 
     public static synchronized String merge() {

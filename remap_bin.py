@@ -11,6 +11,6 @@ cells = WM.optimize_cells(cells)
 print("after ", sum(len(v) for v in cells.values()), "features,", sum(len(p) for v in cells.values() for _, p in v), "points")
 WM.write_worldmap_xml(out / "worldmap.xml", cells)
 print(WM.write_worldmap_bin(out / "worldmap.xml.bin", cells))
-dst = Path.home() / "Zomboid/mods/Istanbul_1to1/common/media/maps/Istanbul_1to1/worldmap.xml.bin"
+dst = Path.home() / "Zomboid/mods/Istanbul_1to3/common/media/maps/Istanbul_1to3/worldmap.xml.bin"
 shutil.copy2(out / "worldmap.xml.bin", dst)
 print("installed", dst, dst.stat().st_size)

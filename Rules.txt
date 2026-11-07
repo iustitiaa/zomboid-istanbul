@@ -1,5 +1,5 @@
 # ==========================================================================================
-#  Rules.txt - Istanbul_1to1  (WorldEd / TileZed "BMP To TMX" colour rules)
+#  Rules.txt - Istanbul_1to3  (WorldEd / TileZed "BMP To TMX" colour rules)
 #
 #  Binds the exact RGB values written by osm_to_pz.py to PZ tiles.
 #    bitmap = 0  -> base_map.png   (ground, layer 0_Floor)

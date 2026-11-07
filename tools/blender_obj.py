@@ -945,7 +945,7 @@ def export_obj(path):
         f.write("newmtl " + name + NL + "Kd 1 1 1" + NL + "Ka .25 .25 .25" + NL + "Ks 0 0 0" + NL + "d 1" + NL
                 + "illum 1" + NL + "map_Kd " + name + "_pal.png" + NL)
     with open(path + ".obj", "w") as f:
-        f.write("# " + name + ": Istanbul_1to1, own Blender model (tools/blender_obj.py). "
+        f.write("# " + name + ": Istanbul_1to3, own Blender model (tools/blender_obj.py). "
                 "Z up, +X east, +Y south, 1 unit = 1 tile" + NL)
         f.write("mtllib " + name + ".mtl" + NL + "o " + name + NL + "usemtl " + name + NL)
         for x, y, z in verts:
