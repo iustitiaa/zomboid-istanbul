@@ -695,6 +695,7 @@ def main(argv=None):
     canvas = full_canvas(args.bbox, args.scale)
     import os
     os.environ["IST_CANVAS"] = ",".join(str(v) for v in (*args.bbox, args.scale))   # pz/trams.py tile grid
+    LM.set_scale(args.scale)                   # landmarks were imported before IST_CANVAS was set
     if not args.patch_bbox:                      # what install_build.py needs to install this build later
         args.out.mkdir(parents=True, exist_ok=True)
         (args.out / "build.json").write_text(json.dumps({

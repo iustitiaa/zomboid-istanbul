@@ -880,7 +880,16 @@ MODELS["tezgah_y"] = lambda: tezgah("y")
 MODELS["balkon_n"] = lambda: balkon("n")
 MODELS["balkon_w"] = lambda: balkon("w")
 MODELS.update({f"top_{k}": (lambda k: lambda: top(k))(k) for k in range(6)})
-NX, NY = MODELS[MODEL]()
+_base, _, _k = MODEL.partition("_x")          # "cone_roof_x3": the 1:3 model three times bigger (1:1 maps)
+if _k.isdigit() and _base in MODELS:
+    NX, NY = MODELS[_base]()
+    _k = int(_k)
+    for _o in list(sc.objects):
+        _o.location = _o.location * _k
+        _o.scale = _o.scale * _k
+    NX, NY = NX * _k, NY * _k
+else:
+    NX, NY = MODELS[MODEL]()
 
 # ---------------------------------------------------------------- camera / light
 for _o in [o for o in sc.objects if o.type in ("FONT", "CURVE")]:      # text / curves -> meshes for the passes

@@ -48,7 +48,7 @@ WALL_COLOURS = {                 # name: rgb multiplier on a grey plaster wall
 OBJ_MODELS = ["minaret", "minaret_tall", "mosque_dome", "mosque_dome_big", "palace_dome", "clock_tower",
               "cone_roof", "barbaros", "eagle", "ayasofya_roof", "sultanahmet_roof", "suleymaniye_roof",
               "yenicami_roof", "beyazit_roof", "minaret_3", "obelisk", "german_fountain",
-              "durak_x", "durak_y", "taksi", "ibb_bin", "cesme", "simit", "kedi_evi", "trafik"] +              [f"{a}_{d}" for d in ("kadikoy", "besiktas", "fatih", "beyoglu", "uskudar", "sariyer") for a in ("bench_x", "bench_y", "bin")] +              ["galata", "cumhuriyet", "tram_x", "tram_y", "kiz_kulesi", "camlica_roof", "hisar_big", "hisar_small"] + [f"top_{k}" for k in range(6)] + ["kafe", "balkon_n", "balkon_w", "boga", "depo", "tezgah_x", "tezgah_y", "klima_n", "klima_w"] + [f"cumba_{e}_{c}" for e in "nw" for c in ("krem", "kahve", "beyaz", "yesil")] + [f"tente_{e}_{c}" for e in "nw" for c in ("kirmizi", "yesil", "mavi", "bej")]
+              "durak_x", "durak_y", "taksi", "ibb_bin", "cesme", "simit", "kedi_evi", "trafik"] +              [f"{a}_{d}" for d in ("kadikoy", "besiktas", "fatih", "beyoglu", "uskudar", "sariyer") for a in ("bench_x", "bench_y", "bin")] +              ["galata", "cumhuriyet", "tram_x", "tram_y", "kiz_kulesi", "camlica_roof", "hisar_big", "hisar_small"] + [f"top_{k}" for k in range(6)] + ["kafe", "balkon_n", "balkon_w", "boga", "cone_roof_x3", "depo", "tezgah_x", "tezgah_y", "klima_n", "klima_w"] + [f"cumba_{e}_{c}" for e in "nw" for c in ("krem", "kahve", "beyaz", "yesil")] + [f"tente_{e}_{c}" for e in "nw" for c in ("kirmizi", "yesil", "mavi", "bej")]
 SOLID_OBJ = {"tezgah_x", "tezgah_y", "boga", "top_0", "top_1", "top_2", "top_3", "top_4", "top_5", "hisar_big", "hisar_small", "kiz_kulesi", "galata", "cumhuriyet", "obelisk", "german_fountain", "clock_tower", "barbaros", "eagle", "tram_x",
              "tram_y", "ibb_bin", "cesme", "trafik", "taksi", "simit"}
 WALL_SRC = ("walls_exterior_house_02_", 32, 40, 42)
@@ -59,8 +59,25 @@ BOARDS = "ist_lm_boards"
 PITCH = "ist_lm_pitch"           # ist_lm_pitch_a / _b / _c, 500 tiles each
 PER_PITCH_SET = 500
 
-FIELD_W, FIELD_H = 27, 39        # pitch incl. 2-tile grass margin (E-W x N-S) - real 105 x 68 m at 1:3
-TIERS, BAND = 4, 3
+def _map_k():
+    """How many times bigger the hand-built landmarks are drawn than at 1:3 (1:1 maps: 3). pz_city sets
+    IST_CANVAS (bbox + scale) for itself and its workers."""
+    import os
+    v = os.environ.get("IST_CANVAS")
+    sc = float(v.split(",")[4]) if v else 3.0
+    return max(1, int(round(3.0 / sc)))
+
+
+K = _map_k()
+FIELD_W, FIELD_H = 27 * K, 39 * K   # pitch incl. grass margin (E-W x N-S) - real 105 x 68 m
+TIERS, BAND = 4, 3 * K
+
+
+def set_scale(scale):
+    """Re-derive the landmark sizes for a map scale (the main process imports this module before it knows)."""
+    global K, FIELD_W, FIELD_H, BAND
+    K = max(1, int(round(3.0 / scale)))
+    FIELD_W, FIELD_H, BAND = 27 * K, 39 * K, 3 * K
 
 BOARD_LIST = [                   # (key, text, bg, fg, length in tiles)
     ("fb", "FENERBAHÇE", (16, 28, 78), (255, 214, 0), 12, 20, 180),
@@ -94,9 +111,31 @@ def board_sprite(key, edge, k):
     return f"{BOARDS}_{base + (0 if edge == 'N' else BOARD_LIST[i][4]) + k}"
 
 
+_PITCH = {}
+
+
+def _pitch_tiles():
+    """(index per pitch tile, distinct tile crops): most of a pitch is the same mowing stripe, so identical
+    tiles share one sprite (a 1:1 pitch is 9,477 tiles but only a few hundred different ones)."""
+    key = (FIELD_W, FIELD_H)
+    if key not in _PITCH:
+        img, px = _pitch_image()
+        idx, uniq, seen = {}, [], {}
+        for y in range(FIELD_H):
+            for x in range(FIELD_W):
+                crop = img.crop((x * px, y * px, (x + 1) * px, (y + 1) * px))
+                h = crop.tobytes()
+                if h not in seen:
+                    seen[h] = len(uniq)
+                    uniq.append(crop)
+                idx[(x, y)] = seen[h]
+        _PITCH[key] = (idx, uniq)
+    return _PITCH[key]
+
+
 def pitch_sprite(x, y):
-    t = y * FIELD_W + x
-    return f"{PITCH}_{'abc'[t // PER_PITCH_SET]}_{t % PER_PITCH_SET}"
+    t = _pitch_tiles()[0][(x, y)]
+    return f"{PITCH}_{'abcdefghijklmnopqrstuvwxyz'[t // PER_PITCH_SET]}_{t % PER_PITCH_SET}"
 
 
 def iso_floor(sq: Image.Image) -> Image.Image:
@@ -421,14 +460,10 @@ def assets():
         bt += [(f, SG.TILE_PROPS["N"], SG.GEOM_SIGN["N"]) for f in frames[:n]] +               [(f, SG.TILE_PROPS["W"], SG.GEOM_SIGN["W"]) for f in frames[n:]]
     out.append((BOARDS, bt))
     # pitch
-    img, px = _pitch_image()
     grass = props("blends_natural_01_16")
-    allt = []
-    for y in range(FIELD_H):
-        for x in range(FIELD_W):
-            allt.append((iso_floor(img.crop((x * px, y * px, (x + 1) * px, (y + 1) * px))), grass))
+    allt = [(iso_floor(t), grass) for t in _pitch_tiles()[1]]
     for k in range(0, len(allt), PER_PITCH_SET):
-        out.append((f"{PITCH}_{'abc'[k // PER_PITCH_SET]}", allt[k:k + PER_PITCH_SET]))
+        out.append((f"{PITCH}_{'abcdefghijklmnopqrstuvwxyz'[k // PER_PITCH_SET]}", allt[k:k + PER_PITCH_SET]))
     return out
 
 
@@ -628,7 +663,7 @@ def _stadium(c: Ctx, p, seat_north, seat_other, facade_z, boards, rounded=False,
     c.plans[fid]["nowin"] = True
     c.plans[fid]["style_z"] = facade_z
     # cushion roof at the facade's top level over the stands, open above the pitch and the first rows
-    OPEN = 3
+    OPEN = 3 * K
     corner = (dx > 0) & (dy > 0)
     for y, x in zip(*np.nonzero(stands & (d >= OPEN))):
         y, x = int(y), int(x)
@@ -647,8 +682,8 @@ def _stadium(c: Ctx, p, seat_north, seat_other, facade_z, boards, rounded=False,
             c.ground[(fx0 + x, fy0 + y)] = pitch_sprite(x, y)
     c.quiet[fy0:fy1, fx0:fx1] = True
     # name boards on the white top band of the two facades the camera sees (south / east)
-    c.board(boards[0], "N", cx - 6, fy1 + OUT, top - 1)
-    c.board(boards[1], "W", fx1 + OUT, cy + 7, top - 1)
+    c.board(boards[0], "N", cx - 6 * K, fy1 + OUT, top - 1)
+    c.board(boards[1], "W", fx1 + OUT, cy + 7 * K, top - 1)
     return True
 
 
@@ -659,7 +694,7 @@ def iskele(c: Ctx):
     if p is None:
         return
     cx, cy = p
-    x0, y0, x1, y1 = cx - 13, cy - 3, cx + 13, cy + 3
+    x0, y0, x1, y1 = cx - 13 * K, cy - 3 * K, cx + 13 * K, cy + 3 * K
     if not c.fits(x0 - 3, y0 - 3, x1 + 3, y1 + 3):
         return
     c.clear(c.rect(x0 - 1, y0 - 1, x1 + 1, y1 + 1), c.o.CONCRETE)
@@ -667,15 +702,15 @@ def iskele(c: Ctx):
         c.ground[(int(xx), int(yy))] = floor(2)                 # timber apron round the hall
     white, slate = wall_style("white"), roof(0)
     rooms = ["generalstore", "office"]
-    g = c.building(c.rect(x0, y0, cx - 3, y1), 2, white, slate, rooms)
-    c.building(c.rect(cx - 3, y0, cx + 3, y1), 3, white, roof(1), rooms + ["office"], group=g)
-    c.building(c.rect(cx + 3, y0, x1, y1), 2, white, slate, rooms, group=g)
+    g = c.building(c.rect(x0, y0, cx - 3 * K, y1), 2, white, slate, rooms)
+    c.building(c.rect(cx - 3 * K, y0, cx + 3 * K, y1), 3, white, roof(1), rooms + ["office"], group=g)
+    c.building(c.rect(cx + 3 * K, y0, x1, y1), 2, white, slate, rooms, group=g)
     c.board("kadikoy", "N", cx - 3, y1, 1)
     c.done.append("iskele")
     piers(c, cx, cy)
 
 
-def piers(c: Ctx, cx, cy, reach=60):
+def piers(c: Ctx, cx, cy, reach=60 * K):
     land = c.lay.get("land")
     if land is None or "man_made" not in land:
         return
@@ -776,21 +811,23 @@ def haydarpasa(c: Ctx):
     if p is None:
         return
     cx, cy = p
-    x0, y0, x1, y1 = cx - 7, cy - 13, cx + 7, cy + 13
+    x0, y0, x1, y1 = cx - 7 * K, cy - 13 * K, cx + 7 * K, cy + 13 * K
     if not c.fits(x0 - 3, y0 - 3, x1 + 3, y1 + 3):
         return
     c.clear(c.rect(x0 - 2, y0 - 2, x1 + 2, y1 + 2), c.o.CONCRETE)
     stone, slate = wall_style("haydarpasa"), roof(0)
     body = c.rect(x0, y0, x1, y1)
-    towers = c.rect(x0, y0, x0 + 4, y0 + 4) | c.rect(x0, y1 - 4, x0 + 4, y1)     # sea side (west)
+    T = 4 * K
+    towers = c.rect(x0, y0, x0 + T, y0 + T) | c.rect(x0, y1 - T, x0 + T, y1)     # sea side (west)
     g = c.building(body & ~towers, 5, stone, slate, ["office", "generalstore"])
-    c.building(c.rect(x0, y0, x0 + 4, y0 + 4), 7, stone, slate, ["office"], group=g)
-    c.building(c.rect(x0, y1 - 4, x0 + 4, y1), 7, stone, slate, ["office"], group=g)
-    c.obj("cone_roof", x0, y0, 7)                                   # pointed slate caps (3B Istanbul)
-    c.obj("cone_roof", x0, y1 - 4, 7)
+    c.building(c.rect(x0, y0, x0 + T, y0 + T), 7, stone, slate, ["office"], group=g)
+    c.building(c.rect(x0, y1 - T, x0 + T, y1), 7, stone, slate, ["office"], group=g)
+    cone = "cone_roof" if K == 1 else f"cone_roof_x{K}"
+    c.obj(cone, x0, y0, 7)                                          # pointed slate caps (3B Istanbul)
+    c.obj(cone, x0, y1 - T, 7)
     # stone quay round the station and the breakwaters with their lights (3B Istanbul)
     water = np.all(c.base == c.o.WATER, axis=-1)
-    quay = c.rect(x0 - 5, y0 - 5, x1 + 5, y1 + 5) & ~water & (c.lab == 0) & ~np.all(c.base == c.o.ASPHALT, axis=-1)
+    quay = c.rect(x0 - 5 * K, y0 - 5 * K, x1 + 5 * K, y1 + 5 * K) & ~water & (c.lab == 0) & ~np.all(c.base == c.o.ASPHALT, axis=-1)
     for yy, xx in zip(*np.nonzero(quay)):
         c.ground.setdefault((int(xx), int(yy)), "floors_exterior_tilesandstone_01_3")
     c.quiet |= quay
@@ -814,15 +851,15 @@ def opera(c: Ctx):
     if p is None:
         return
     cx, cy = p
-    x0, y0, x1, y1 = cx - 9, cy - 5, cx + 9, cy + 5
+    x0, y0, x1, y1 = cx - 9 * K, cy - 5 * K, cx + 9 * K, cy + 5 * K
     if not c.fits(x0 - 3, y0 - 3, x1 + 3, y1 + 3):
         return
-    plaza = c.rect(x0 - 2, y0 - 2, x1 + 5, y1 + 6)          # open square in front (south / east) like Bahariye
+    plaza = c.rect(x0 - 2 * K, y0 - 2 * K, x1 + 5 * K, y1 + 6 * K)   # open square in front, like Bahariye
     c.clear(plaza, c.o.CONCRETE)
     for yy, xx in zip(*np.nonzero(plaza & ~c.rect(x0, y0, x1, y1))):
         c.ground[(int(xx), int(yy))] = "floors_exterior_tilesandstone_01_13"
     c.building(c.rect(x0, y0, x1, y1), 3, wall_style("opera"), roof(1), ["hall"])
-    c.board("opera", "N", cx - 4, y1, 1)
+    c.board("opera", "N", cx - 4 * K, y1, 1)
     c.done.append("opera")
 
 
@@ -842,6 +879,8 @@ def boga(c: Ctx):
 
 def mosque(c: Ctx, name, near, n=9, dome="mosque_dome_big", minarets=("NW", "NE"), tall="minaret_tall",
            plaza=4, levels=2):
+    if K > 1:                                    # no 1:1 dome / minaret models yet: keep the real footprint
+        return
     """Ottoman mosque: marble prayer hall, lead dome on a windowed drum, pencil minarets, paved precinct."""
     p = c.centre_of(name, near)
     if p is None:
