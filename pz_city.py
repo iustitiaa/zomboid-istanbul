@@ -299,6 +299,9 @@ def osm_lot_info(rc, lay, lots, reach=3):
     return shop_room, levels, names
 
 
+BIG_FOOTPRINT = 1800     # m2 / tiles: an untagged footprint this large is a hall, not an apartment block
+
+
 def place_footprints(rc, lay, base, bld, rng, max_levels):
     """1:1 maps: every OSM building footprint (>= 12 m2) becomes a building in its real place and shape;
     levels from building:levels (else from its size), real shops from OSM points inside it with their names,
@@ -339,8 +342,11 @@ def place_footprints(rc, lay, base, bld, rng, max_levels):
             continue
         tagged = str(lv_tag.iloc[bid - 1]) not in ("None", "nan", "")
         h = L.h32("lv", rc.x0, bid)
-        levels = osm_levels.get(bid) or (pl["levels"] if tagged else
-                                         int(np.clip(round(3 + tiles / 90) + (h % 3) - 1, 2, 8)))
+        if tiles >= BIG_FOOTPRINT:               # malls, sports halls, schools: wide and low, not 8-storey slabs
+            guess = 3 + h % 2
+        else:
+            guess = int(np.clip(round(3 + tiles / 90) + (h % 3) - 1, 2, 8))
+        levels = osm_levels.get(bid) or (pl["levels"] if tagged else guess)
         levels = int(min(max_levels, max(1, levels)))
         shop = shop_room.get(bid)
         ground = shop or "livingroom"

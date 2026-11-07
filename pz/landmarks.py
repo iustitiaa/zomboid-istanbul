@@ -618,6 +618,30 @@ def stadium(c: Ctx):
     fz = ([conc, glass, glass] + [grey] * (TIERS * STAND_LV - 2) + [white]) if STAND_LV > 1 else         [conc, glass, grey, grey, white]
     if _stadium(c, p, floor(0), floor(1), fz, ("fb", "ss")):
         c.done.append("stadium")
+        _stadium_annex(c, "Fenerium Alt Fenerium")
+
+
+def _stadium_annex(c: Ctx, name):
+    """The club store block on the stadium's west side: a low navy-and-glass shop hall with a flat roof
+    (Street View: big glass front, navy cladding), not a generic apartment."""
+    q = c.centre_of(name)
+    if q is None:
+        return
+    x, y = q
+    win = c.lab[max(0, y - 15):y + 16, max(0, x - 15):x + 16]   # the centroid may fall outside an odd shape
+    ids, n = np.unique(win[win > 0], return_counts=True)
+    ids = [int(i) for i, _ in sorted(zip(ids, n), key=lambda t: -t[1])
+           if int(i) in c.plans and c.plans[int(i)].get("building") != "landmark"]
+    if not ids:
+        return
+    bid = ids[0]
+    pl = c.plans[bid]
+    pl["levels"] = 2
+    pl["rooms"] = ["clothingstore", "office"]
+    pl["style"] = wall_style("glass")
+    pl["style_z"] = [wall_style("glass"), wall_style("lightgrey")]
+    pl["roof"] = roof(2)
+    pl["nowin"] = True
 
 
 def tupras(c: Ctx):
