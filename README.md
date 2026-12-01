@@ -1,5 +1,11 @@
 # Kadıköy 1:1 for Project Zomboid (B42)
 
+> **Proje durduruldu (Aralık 2026).** Son durum: Kadıköy 1:1 derlenip oyuna kuruldu, ama oyunda test edilmedi.
+> Diğer ilçelere geçilmedi. Kod olduğu gibi duruyor.
+>
+> **Project discontinued (December 2026).** Last state: Kadıköy 1:1 built and installed, never tested in game.
+> No other districts were added. The code is left as it is.
+
 **TR** · Kadıköy'ü OpenStreetMap verisinden **1:1 ölçekte** Project Zomboid Build 42 haritasına çeviren araç zinciri.
 - Her OSM binası gerçek yerinde ve gerçek şekliyle duruyor.
 - Simge yapılar gerçek boyutlarında: Şükrü Saracoğlu, Haydarpaşa, Süreyya Operası, iskele ve Boğa.
@@ -8,8 +14,6 @@
 - Moda tramvayı da haritada.
 - Her şey Viewpoint 3D modunda da görünüyor.
 
-Kadıköy bittikten sonra sırayla diğer ilçeler eklenecek.
-
 **EN** · A toolchain that turns Kadıköy (Istanbul) into a Project Zomboid Build 42 map from OpenStreetMap at **1:1 scale**.
 - Every OSM building stands in its real place and shape.
 - Landmarks are at their real size: Şükrü Saracoğlu stadium, Haydarpaşa station, Süreyya Opera, the pier and the Boğa statue.
@@ -17,8 +21,6 @@ Kadıköy bittikten sonra sırayla diğer ilçeler eklenecek.
 - Buildings have Istanbul apartment facades, and each one is split into separate flats.
 - The Moda tram line is on the map.
 - All of it also shows up in the Viewpoint first-person 3D mod.
-
-Other districts follow once Kadıköy is done.
 
 ![Altıyol](docs/img/kadikoy_altiyol.jpg)
 
